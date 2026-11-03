@@ -402,7 +402,9 @@ st_hash_file <- function(path) {
     !is.null(attr(res, "st_original_format")) &&
       "data.table" %in% attr(res, "st_original_format")
   ) {
+    orig_class <- attr(res, "st_original_format")
     res <- as.data.table(res)
+    data.table::setattr(res, "class", orig_class)
   }
 
   # Step 2: Restore original row.names
