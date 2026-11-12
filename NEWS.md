@@ -1,3 +1,10 @@
+# stamp 0.1.1
+
+* Loading stamp no longer adds global R options or changes the user's CLI theme.
+  Package settings remain available through `st_opts_get()` and `st_opts()`.
+* Help examples use public functions only, and the introductory vignette no
+  longer changes the working directory.
+
 # stamp 0.1.0
 
 This release makes saving, loading, and keeping older versions more reliable.
@@ -31,8 +38,8 @@ experimental functions.
   `st_write_parts()`, `st_list_parts()`, and `st_load_parts()` are no longer
   available as public functions. They need more testing with real-world data.
   Scripts using them must be reviewed; there is currently no supported public
-  replacement. Access through `stamp:::` remains possible, but these functions
-  can change without notice. Their user guide has also been withdrawn for now.
+  replacement. These internal functions can change without notice. Their user
+  guide has also been withdrawn for now.
 * **File paths:** `st_path()` is no longer a public function. Although earlier
   documentation suggested otherwise, its results did not work with `st_save()`
   or `st_load()`. Pass a text path such as `"results/model.rds"` instead.
