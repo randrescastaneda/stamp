@@ -1,79 +1,68 @@
-## Submission
+## Resubmission
 
-This is the first CRAN submission of stamp 0.1.0.
-It corrects the release version from an earlier, unconfirmed 0.0.11 upload
-(CRAN record 360425). The R code and tests are unchanged.
+This is a resubmission of stamp, with the version increased from 0.1.0 to
+0.1.1. It addresses all three points in Leonore Hochhauser's review.
+
+* Removed all triple-colon access from help examples and vignettes. Public
+  examples now use exported functions for setup, inspection, and cleanup.
+  Three internal-only help topics are no longer included in the manual.
+  No internal functions or state objects were exported to bypass this issue.
+* Removed the working-directory change from the introductory vignette.
+  All eight vignettes run in temporary storage, restore package options,
+  and preserve the user's existing default alias and builder registrations.
+* Removed global R option changes from R/zzz.R. Loading stamp no longer
+  adds stamp.* options or changes cli.user_theme. Unloading it no longer
+  resets a theme that the user may have changed in the meantime. Package
+  settings remain in package-local state, accessed through st_opts().
 
 ## Local Test Environment
 
-* macOS Tahoe 26.7.1, aarch64, R 4.6.1, checked on 2026-10-27.
+* macOS Tahoe 26.7.3, aarch64, R 4.6.2, checked on 2026-11-12.
+* Current CRAN dependencies in an isolated library, including data.table
+  1.18.6.1, nanoparquet 0.5.2, qs2 0.4.0, rlang 1.3.0, and secretbase 1.3.1.
 
-## Local R CMD Check Results (0.1.0)
+## Validation
 
-`R CMD check --as-cran --run-donttest stamp_0.1.0.tar.gz`:
+* All 4,220 test assertions passed, with no failures, warnings, or skips.
+* All 39 exported functions have documented return values and runnable examples.
+* Each of the 39 nonempty help examples and all eight vignette renders passed
+  explicit before/after checks for base R options, package options, working
+  directory, graphics parameters, an existing default alias, and an unrelated
+  builder registration.
+* All 13 URLs checked by urlchecker::url_check() passed.
+* A child R process verifies that namespace loading and unloading preserve
+  all R options and the working directory, with both absent and existing CLI
+  themes, and that unloading preserves a theme changed by the user.
+
+## R CMD Check
+
+The final source archive was checked with:
+
+`R CMD check --as-cran --run-donttest stamp_0.1.1.tar.gz`
 
 0 errors | 0 warnings | 1 NOTE
 
-The NOTE is the expected incoming-feasibility message: "New submission".
-
-* All 4,171 test assertions passed, with no failures, test warnings, or skips.
-* Checked with current CRAN dependencies in an isolated library, including
-  data.table 1.18.6.1, qs2 0.3.1, and rlang 1.3.0.
-* Examples, vignette rebuilds, and the PDF and HTML manuals passed.
-* All 39 exported functions have documented return values and runnable examples.
-* All 13 URLs checked by `urlchecker::url_check()` passed.
-* Tests inject dependency failures into local function copies without changing
-  base R or dependency namespaces.
-* Local project bindings, development files, and manual test scripts are
-  excluded from the source package.
-
-## Reverse Dependencies
-
-There are currently no CRAN reverse dependencies. This is the first CRAN
-submission.
-
-## Previous Continuous Integration (0.0.11)
-
-All eight package-check jobs for 0.0.11 passed on 2026-10-27 for commit `df2084e`.
-Warnings are treated as failures in every job.
-
-| Platform | R | Check mode | Result |
-| --- | --- | --- | --- |
-| Ubuntu 24.04, x86_64 | 4.6.1 | CRAN, with manuals | Passed |
-| Ubuntu 24.04, x86_64 | 4.6.1 | Extended | Passed |
-| Ubuntu 24.04, x86_64 | 4.1.3 | Extended | Passed |
-| Ubuntu 24.04, x86_64 | R-devel | Extended | Passed |
-| Windows, x86_64 | 4.6.1 | CRAN | Passed |
-| Windows, x86_64 | 4.6.1 | Extended | Passed |
-| Windows, x86_64 | R-devel | CRAN | Passed |
-| macOS, aarch64 | 4.6.1 | CRAN | Passed |
-
-All jobs run `--run-donttest`. CRAN-mode jobs also run `--as-cran`.
-The Linux manual job reports `Status: OK`, including PDF generation and
-HTML validation with HTML Tidy. The local check above also includes the
-incoming-feasibility check and its expected "New submission" NOTE.
-
-* [Package-check results](https://github.com/randrescastaneda/stamp/actions/runs/40505291743)
-* [Coverage check: passed](https://github.com/randrescastaneda/stamp/actions/runs/40505291738)
-
-The R code and test files are unchanged from that checked revision.
-Submission notes and CI configuration are excluded from the source package.
-
-## Win-Builder
-
-The 0.0.11 source archive was uploaded once for an R-devel check on
-2026-10-26. Win-builder accepted the upload with HTTP status 200. It sends
-the report link to the maintainer email address. That report is not available
-in this session, so no win-builder pass is claimed. The separate GitHub
-Windows R-devel check above passed.
+The only NOTE is the expected incoming-feasibility message, "New submission".
+Examples, tests, vignette rebuilds, and the PDF and HTML manuals all passed.
 
 ## Submission Status
 
-The checked 0.1.0 archive replaced the unconfirmed 0.0.11 archive in the
-existing CRAN record, 360425. The corrected web form was submitted on
-2026-10-27 at 18:10:03 UTC.
-CRAN reported that a maintainer confirmation email had been sent.
-The maintainer has reported receiving only the earlier 0.0.11 message.
-Receipt of an updated confirmation email for 0.1.0 has not been verified.
-The corrected submission is awaiting maintainer email confirmation.
-CRAN review starts only after confirmation.
+The checked 0.1.1 archive was uploaded and submitted on 2026-11-12 at
+16:32:47 UTC as CRAN record 362544. CRAN reported that a confirmation email
+had been sent to the maintainer, acastanedaa@worldbank.org. The submission
+is awaiting confirmation through that email link; it is not yet under review
+or accepted by CRAN.
+
+## Source Provenance
+
+The archive was built and submitted before the changes were committed. The
+matching package source is now recorded in commit
+`56a1474f0fa251bcf655c78eb10e4ebae76d5611`. All 148 tracked files included
+unchanged by the package build match that commit's Git objects. DESCRIPTION
+fields also match after standard build whitespace normalization; R added
+NeedsCompilation, Packaged, Author, and Maintainer fields during the build.
+
+The submitted archive has not been rebuilt or replaced. Its SHA-256 remains
+`d74adf7e861b03a9a6850280e56f9f1a94578273811d9cd908e827412036d1f1`.
+CRAN-SUBMISSION preserves the original submission-time revision and modified
+working-tree status and separately records the matching committed source.
