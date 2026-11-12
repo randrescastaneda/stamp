@@ -21,6 +21,8 @@ if (dev_mode && requireNamespace("pkgload", quietly = TRUE)) {
   # fall back to the installed package (the path CRAN, CI, and pkgdown take)
   library(stamp)
 }
+old_opts <- st_opts_get()
+old_alias <- st_alias_get()
 ```
 
 This vignette shows how to keep your **versions store** lean and your **tables self-describing**:
@@ -47,10 +49,7 @@ Key APIs:
 ## Minimal project scaffold (temp)
 
 ```{r}
-root <- fs::path(tempdir(), "stamp-retention-example")
-if (fs::dir_exists(root)) {
-  fs::dir_delete(root)
-}
+root <- tempfile("stamp-retention-")
 st_init(root)
 ```
 
@@ -178,7 +177,7 @@ st_opts(retain_versions = Inf) # keep all versions
 ```
 
 **Where to set this**
-For project-wide behavior, set `options(stamp.retain_versions = ...)` in your project `.Rprofile`. At runtime, `st_opts(retain_versions = ...)` takes precedence.
+For project-wide behavior, call `st_opts(retain_versions = ...)` in your project setup script after loading `stamp`.
 
 ---
 
@@ -306,7 +305,7 @@ Integrity checks on load (if enabled via `st_opts(verify_on_load = TRUE)`):
 
 * **Safety first**: always `dry_run = TRUE` on large catalogs; store the plan for auditability.
 * **Auto vs. manual**: prefer **auto retention** for day-to-day saves; add a **manual prune** step in release or housekeeping jobs.
-* **Project defaults**: set `options(stamp.retain_versions = ...)` in `.Rprofile`; override at runtime with `st_opts()`.
+* **Project defaults**: call `st_opts(retain_versions = ...)` in your project setup script after loading `stamp`.
 * **CI**: enforce `require_pk_on_load = TRUE` and run `st_prune_versions(..., dry_run = TRUE)` to produce a log before destructive steps.
 * **Time windows**: retention windows are based on `created_at` recorded at version creation; keep machine clocks sane on shared hosts.
 
@@ -323,3 +322,10 @@ A version is kept if it is among the **n most recent** *or* if its `created_at` 
 **Where are PKs stored?**
 In each artifact’s sidecar JSON under sibling `stmeta/`. `st_load()` re-attaches them as `attr(x, "stamp_pk")`.
 
+```{r cleanup, include=FALSE}
+suppressMessages(do.call(st_opts, old_opts))
+if (!is.null(old_alias)) {
+  st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
+}
+unlink(root, recursive = TRUE)
+```

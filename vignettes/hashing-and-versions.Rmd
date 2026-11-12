@@ -21,13 +21,15 @@ if (dev_mode && requireNamespace("pkgload", quietly = TRUE)) {
   # fall back to the installed package (the path CRAN, CI, and pkgdown take)
   library(stamp)
 }
+old_opts <- st_opts_get()
+old_alias <- st_alias_get()
 ```
 
 This article explains how stamp detects changes and records versions. We'll cover:
 
 - Stable object hashing (`st_hash_obj()`),
-- Code hashing / provenance (`st_hash_code()`),
-- Optional file hashing (`st_hash_file()`),
+- Code hashes recorded by `st_save(code = ...)`,
+- Optional file hashes recorded by `st_save()` with `store_file_hash = TRUE`,
 - Change-detection helpers (`st_changed()`, `st_changed_reason()`, `st_should_save()`), and
 - The lightweight versions catalog (`st_versions()`, `st_latest()`, `st_load_version()`).
 
@@ -49,7 +51,7 @@ st_opts(
 ## Save with hashes (and skip if content identical)
 
 ```{r}
-root <- tempdir()
+root <- tempfile("stamp-hashing-")
 st_init(root)
 
 p <- "demo.qs"
@@ -100,11 +102,11 @@ meta[c(
 Explanation:
 
 - `content_hash` is the stable hash of the R object written (via `st_hash_obj()`).
-- `code_hash` is recorded when you provide `code=` to `st_save()` (via `st_hash_code()`).
+- `code_hash` is recorded when you provide `code=` to `st_save()`.
 - `file_hash` is computed after the file write (if `store_file_hash = TRUE`) and can be used to detect external file tampering.
 
 * `content_hash` comes from `st_hash_obj(x)`
-* `code_hash` comes from `st_hash_code(code)` if you supplied `code=`
+* `code_hash` describes the function, expression, or text supplied as `code=`
 * `file_hash` is optional (post-write) and is used to verify on load
 
 ## Change detection (without writing)
@@ -242,3 +244,11 @@ Further reading / next steps:
 
 - See the `lineage-rebuilds` vignette for how committed `parents` and sidecar parents interact during `st_rebuild()`.
 - Consider recording `code=` for critical data transformations so provenance is preserved even when object content is identical.
+
+```{r cleanup, include=FALSE}
+suppressMessages(do.call(st_opts, old_opts))
+if (!is.null(old_alias)) {
+  st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
+}
+unlink(root, recursive = TRUE)
+```

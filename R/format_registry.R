@@ -162,21 +162,15 @@ rlang::env_bind(
 #' @export
 #' @examples
 #' local({
-#'   stores <- list(stamp:::.st_formats_env, stamp:::.st_extmap_env)
-#'   old <- lapply(stores, as.list, all.names = TRUE)
-#'   on.exit({
-#'     for (i in seq_along(stores)) {
-#'       rm(list = ls(stores[[i]], all.names = TRUE), envir = stores[[i]])
-#'       list2env(old[[i]], envir = stores[[i]])
-#'     }
-#'   }, add = TRUE)
+#'   # Register a session-local format under a unique name.
+#'   name <- basename(tempfile("stamp-text-"))
 #'   st_register_format(
-#'     "txt",
+#'     name,
 #'     read = function(path, ...) readLines(path, ...),
 #'     write = function(x, path, ...) writeLines(x, path, ...),
-#'     extensions = "txt"
+#'     extensions = name
 #'   )
-#'   "txt" %in% st_formats()
+#'   name %in% st_formats()
 #' })
 st_register_format <- function(name, read, write, extensions = NULL) {
   stopifnot(
@@ -466,13 +460,12 @@ st_formats <- function() {
 #' @examples
 #' local({
 #'   root <- tempfile("stamp-sidecar-")
-#'   stores <- list(stamp:::.stamp_aliases, stamp:::.stamp_state,
-#'                  stamp:::.stamp_opts)
-#'   old <- lapply(stores, as.list, all.names = TRUE)
+#'   old_opts <- st_opts_get()
+#'   old_alias <- st_alias_get()
 #'   on.exit({
-#'     for (i in seq_along(stores)) {
-#'       rm(list = ls(stores[[i]], all.names = TRUE), envir = stores[[i]])
-#'       list2env(old[[i]], envir = stores[[i]])
+#'     suppressMessages(do.call(st_opts, old_opts))
+#'     if (!is.null(old_alias)) {
+#'       st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
 #'     }
 #'     unlink(root, recursive = TRUE)
 #'   }, add = TRUE)

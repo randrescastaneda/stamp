@@ -105,13 +105,12 @@ st_get_pk <- function(x_or_meta) {
 #' @examples
 #' local({
 #'   root <- tempfile("stamp-pk-")
-#'   stores <- list(stamp:::.stamp_aliases, stamp:::.stamp_state,
-#'                  stamp:::.stamp_opts)
-#'   old <- lapply(stores, as.list, all.names = TRUE)
+#'   old_opts <- st_opts_get()
+#'   old_alias <- st_alias_get()
 #'   on.exit({
-#'     for (i in seq_along(stores)) {
-#'       rm(list = ls(stores[[i]], all.names = TRUE), envir = stores[[i]])
-#'       list2env(old[[i]], envir = stores[[i]])
+#'     suppressMessages(do.call(st_opts, old_opts))
+#'     if (!is.null(old_alias)) {
+#'       st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
 #'     }
 #'     unlink(root, recursive = TRUE)
 #'   }, add = TRUE)
@@ -159,13 +158,12 @@ st_inspect_pk <- function(path) {
 #' @examples
 #' local({
 #'   root <- tempfile("stamp-add-pk-")
-#'   stores <- list(stamp:::.stamp_aliases, stamp:::.stamp_state,
-#'                  stamp:::.stamp_opts)
-#'   old <- lapply(stores, as.list, all.names = TRUE)
+#'   old_opts <- st_opts_get()
+#'   old_alias <- st_alias_get()
 #'   on.exit({
-#'     for (i in seq_along(stores)) {
-#'       rm(list = ls(stores[[i]], all.names = TRUE), envir = stores[[i]])
-#'       list2env(old[[i]], envir = stores[[i]])
+#'     suppressMessages(do.call(st_opts, old_opts))
+#'     if (!is.null(old_alias)) {
+#'       st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
 #'     }
 #'     unlink(root, recursive = TRUE)
 #'   }, add = TRUE)

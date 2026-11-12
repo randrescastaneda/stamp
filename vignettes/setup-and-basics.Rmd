@@ -23,7 +23,8 @@ if (dev_mode && requireNamespace("pkgload", quietly = TRUE)) {
   # fall back to the installed package (the path CRAN, CI, and pkgdown take)
   library(stamp)
 }
-
+old_opts <- st_opts_get()
+old_alias <- st_alias_get()
 ```
 Let’s initialize a lightweight project and walk through the most common
 workflows: formats, saving/loading, sidecars, versions/lineage, primary-key
@@ -38,7 +39,7 @@ are stored directly in your project structure**, not inside `.stamp/`.
 
 ```{r init-example}
 # Use a private temp dir so the vignette is reproducible locally
-tdir <- fs::path_temp("stamp-vignette")
+tdir <- tempfile("stamp-vignette-")
 fs::dir_create(tdir)
 st_init(tdir)
 
@@ -123,7 +124,7 @@ identical(x, y)
 
 `st_save()` accepts additional arguments useful for provenance:
 
-- `code`: a function/expression whose hash is recorded (via `st_hash_code`).
+- `code`: a function/expression whose hash is recorded by `st_save()`.
 - `parents`: optional list of parent descriptors (list(list(path=..., version_id=...), ...)) to record provenance.
 - `code_label`: a short human label for the producing code.
 
@@ -352,3 +353,10 @@ st_prune_versions(path = out_path, policy = list(n = 5, days = 30), dry_run = FA
 - Use `st_info()` and `st_lineage()` to inspect provenance; use `st_versions()`
   and `st_load_version()` to access historical snapshots.
 
+```{r cleanup, include=FALSE}
+suppressMessages(do.call(st_opts, old_opts))
+if (!is.null(old_alias)) {
+  st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
+}
+unlink(tdir, recursive = TRUE)
+```

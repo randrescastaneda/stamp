@@ -26,20 +26,14 @@ expected signatures documented below.
 }
 \examples{
 local({
-  stores <- list(stamp:::.st_formats_env, stamp:::.st_extmap_env)
-  old <- lapply(stores, as.list, all.names = TRUE)
-  on.exit({
-    for (i in seq_along(stores)) {
-      rm(list = ls(stores[[i]], all.names = TRUE), envir = stores[[i]])
-      list2env(old[[i]], envir = stores[[i]])
-    }
-  }, add = TRUE)
+  # Register a session-local format under a unique name.
+  name <- basename(tempfile("stamp-text-"))
   st_register_format(
-    "txt",
+    name,
     read = function(path, ...) readLines(path, ...),
     write = function(x, path, ...) writeLines(x, path, ...),
-    extensions = "txt"
+    extensions = name
   )
-  "txt" \%in\% st_formats()
+  name \%in\% st_formats()
 })
 }

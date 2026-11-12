@@ -728,13 +728,9 @@
 #' @examples
 #' local({
 #'   root <- tempfile("stamp-info-")
-#'   stores <- list(stamp:::.stamp_aliases, stamp:::.stamp_opts)
-#'   old <- lapply(stores, as.list, all.names = TRUE)
+#'   old_opts <- st_opts_get()
 #'   on.exit({
-#'     for (i in seq_along(stores)) {
-#'       rm(list = ls(stores[[i]], all.names = TRUE), envir = stores[[i]])
-#'       list2env(old[[i]], envir = stores[[i]])
-#'     }
+#'     suppressMessages(do.call(st_opts, old_opts))
 #'     unlink(root, recursive = TRUE)
 #'   }, add = TRUE)
 #'   st_opts_reset()
@@ -819,11 +815,7 @@ st_execution_info <- function(path, receipt_id = NULL, alias = NULL) {
 #' @examples
 #' local({
 #'   root <- tempfile("stamp-outcome-")
-#'   aliases <- stamp:::.stamp_aliases
-#'   old <- as.list(aliases, all.names = TRUE)
 #'   on.exit({
-#'     rm(list = ls(aliases, all.names = TRUE), envir = aliases)
-#'     list2env(old, envir = aliases)
 #'     unlink(root, recursive = TRUE)
 #'   }, add = TRUE)
 #'   alias <- basename(root)

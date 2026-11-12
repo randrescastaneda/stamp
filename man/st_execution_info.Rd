@@ -34,13 +34,9 @@ requested calculation. Use \code{\link[=st_plan_rebuild]{st_plan_rebuild()}} for
 \examples{
 local({
   root <- tempfile("stamp-info-")
-  stores <- list(stamp:::.stamp_aliases, stamp:::.stamp_opts)
-  old <- lapply(stores, as.list, all.names = TRUE)
+  old_opts <- st_opts_get()
   on.exit({
-    for (i in seq_along(stores)) {
-      rm(list = ls(stores[[i]], all.names = TRUE), envir = stores[[i]])
-      list2env(old[[i]], envir = stores[[i]])
-    }
+    suppressMessages(do.call(st_opts, old_opts))
     unlink(root, recursive = TRUE)
   }, add = TRUE)
   st_opts_reset()

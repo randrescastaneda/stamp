@@ -298,17 +298,7 @@ st_hash_obj <- function(x) {
 #'
 #' @param code A function, expression (language object), or character vector
 #' @return Lowercase hex string (16 hex characters) from siphash13().
-#' @keywords internal
-#'
-#' @examples
-#' # Hash a function
-#' stamp:::st_hash_code(function(x) x + 1)
-#'
-#' # Hash an expression
-#' stamp:::st_hash_code(quote(x + 1))
-#'
-#' # Hash character code
-#' stamp:::st_hash_code("x <- 1\ny <- 2")
+#' @noRd
 st_hash_code <- function(code) {
   # Convert code to text representation
   if (is.function(code)) {
@@ -355,15 +345,7 @@ st_hash_code <- function(code) {
 #'
 #' @param path Character path to a file
 #' @return Lowercase hex string (16 hex characters) from siphash13().
-#' @keywords internal
-#'
-#' @examples
-#' local({
-#'   path <- tempfile()
-#'   on.exit(unlink(path))
-#'   writeLines("example content", path)
-#'   stamp:::st_hash_file(path)
-#' })
+#' @noRd
 st_hash_file <- function(path) {
   # secretbase::siphash13(file = ...) streams the file without loading into memory
   # This is more efficient than readBin() + hash for large files
@@ -524,13 +506,12 @@ st_hash_file <- function(path) {
 #' @examples
 #' local({
 #'   root <- tempfile("stamp-changed-")
-#'   stores <- list(stamp:::.stamp_aliases, stamp:::.stamp_state,
-#'                  stamp:::.stamp_opts)
-#'   old <- lapply(stores, as.list, all.names = TRUE)
+#'   old_opts <- st_opts_get()
+#'   old_alias <- st_alias_get()
 #'   on.exit({
-#'     for (i in seq_along(stores)) {
-#'       rm(list = ls(stores[[i]], all.names = TRUE), envir = stores[[i]])
-#'       list2env(old[[i]], envir = stores[[i]])
+#'     suppressMessages(do.call(st_opts, old_opts))
+#'     if (!is.null(old_alias)) {
+#'       st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
 #'     }
 #'     unlink(root, recursive = TRUE)
 #'   }, add = TRUE)

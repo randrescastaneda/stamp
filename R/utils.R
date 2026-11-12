@@ -173,25 +173,7 @@
 #' @param alias Optional alias; if NULL, uses "default"
 #' @param must_exist Logical; if TRUE and user provided absolute path, verify it exists
 #' @return List with components: logical_path, storage_path, rel_path, alias, is_absolute
-#' @keywords internal
-#' @examples
-#' local({
-#'   root <- tempfile("stamp-path-")
-#'   stores <- list(stamp:::.stamp_aliases, stamp:::.stamp_state)
-#'   old <- lapply(stores, as.list, all.names = TRUE)
-#'   on.exit({
-#'     for (i in seq_along(stores)) {
-#'       rm(list = ls(stores[[i]], all.names = TRUE), envir = stores[[i]])
-#'       list2env(old[[i]], envir = stores[[i]])
-#'     }
-#'     unlink(root, recursive = TRUE)
-#'   }, add = TRUE)
-#'   st_init(root, alias = "path-example", verbose = FALSE)
-#'   stamp:::.st_normalize_user_path("dirA/file.rds", alias = "path-example")
-#'   stamp:::.st_normalize_user_path(
-#'     file.path(root, "dirA", "file.rds"), alias = "path-example"
-#'   )
-#' })
+#' @noRd
 .st_normalize_user_path <- function(
   user_path,
   alias = NULL,

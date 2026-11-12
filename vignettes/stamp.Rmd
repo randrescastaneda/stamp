@@ -36,14 +36,14 @@ if (dev_mode && requireNamespace("pkgload", quietly = TRUE)) {
   library(stamp)
 }
 library(data.table)
+old_opts <- st_opts_get()
+old_alias <- st_alias_get()
 set.seed(123)
 
 # Create an isolated temporary root so all writes occur outside the package tree.
 # Use a short name to avoid long path issues on Windows (PATH_MAX = 260).
-root_dir <- fs::path_temp("s") |>
+root_dir <- tempfile("s") |>
   fs::dir_create()
-old_wd <- setwd(root_dir)
-on.exit(setwd(old_wd), add = TRUE)
 
 # Initialize stamp under this temp root
 st_init(root = root_dir)
@@ -475,7 +475,8 @@ Example builder that loads parents explicitly and returns multiple functions in 
 
 ```{r}
 # Example: register a builder that uses the provided `parents` list and avoids global loads
-st_register_builder("outputs/welfare_summary.qs2", function(path, parents) {
+summary_path <- fs::path(root_dir, "outputs", "welfare_summary.qs2")
+st_register_builder(summary_path, function(path, parents) {
   # parents is a list of lists: each element has $path and $version_id
   # Filter parent paths to identify welfare inputs vs macro inputs, then load them
   welfare_parent_paths <- vapply(
@@ -523,7 +524,7 @@ This example shows the recommended pattern: load from `parents`, call a pure wor
 Plan & rebuild using a registered builder for the summary artifact.
 
 ```{r rebuild-summary}
-st_register_builder("outputs/welfare_summary.qs2", function(path, parents) {
+st_register_builder(summary_path, function(path, parents) {
   list(x = foo(), code = foo, code_label = "aggregate_welfare")
 })
 
@@ -595,15 +596,11 @@ Explore lineage further:
 st_lineage("outputs/welfare_summary.qs2", depth = 2, alias = NULL)[1:10, ]
 ```
 
-<warning>
-**Warning: The code below will permanently delete the temporary vignette root directory and all its contents.**
-</warning>
-
-```{r cleanup, eval= interactive()}
-# Remove the temporary root used for vignette examples. Only run in a local
-# interactive session when you are sure you no longer need the temporary files.
-if (exists("root_dir") && fs::dir_exists(root_dir)) {
-  # fs::dir_delete() permanently removes the directory tree.
-  fs::dir_delete(root_dir)
+```{r cleanup, include=FALSE}
+st_clear_builders(summary_path)
+suppressMessages(do.call(st_opts, old_opts))
+if (!is.null(old_alias)) {
+  st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
 }
+unlink(root_dir, recursive = TRUE)
 ```

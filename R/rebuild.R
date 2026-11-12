@@ -29,13 +29,8 @@
 #' @return Invisibly TRUE.
 #' @examples
 #' local({
-#'   builders <- stamp:::.st_builders_env
-#'   old <- as.list(builders, all.names = TRUE)
-#'   on.exit({
-#'     rm(list = ls(builders, all.names = TRUE), envir = builders)
-#'     list2env(old, envir = builders)
-#'   }, add = TRUE)
 #'   path <- tempfile(fileext = ".rds")
+#'   on.exit(st_clear_builders(path), add = TRUE)
 #'   st_register_builder(path, function(path, parents) list(x = 1:3),
 #'                       name = "sequence")
 #'   st_builders()
@@ -88,13 +83,8 @@ st_builders <- function() {
 #' @return Invisibly, `TRUE` after removing the selected registrations.
 #' @examples
 #' local({
-#'   builders <- stamp:::.st_builders_env
-#'   old <- as.list(builders, all.names = TRUE)
-#'   on.exit({
-#'     rm(list = ls(builders, all.names = TRUE), envir = builders)
-#'     list2env(old, envir = builders)
-#'   }, add = TRUE)
 #'   path <- tempfile(fileext = ".rds")
+#'   on.exit(st_clear_builders(path), add = TRUE)
 #'   st_register_builder(path, function(path, parents) list(x = 1L))
 #'   st_clear_builders(path)
 #'   st_builders()
@@ -244,13 +234,12 @@ st_clear_builders <- function(path = NULL) {
 #' @examples
 #' local({
 #'   root <- tempfile("stamp-rebuild-")
-#'   stores <- list(stamp:::.stamp_aliases, stamp:::.stamp_state,
-#'                  stamp:::.stamp_opts)
-#'   old <- lapply(stores, as.list, all.names = TRUE)
+#'   old_opts <- st_opts_get()
+#'   old_alias <- st_alias_get()
 #'   on.exit({
-#'     for (i in seq_along(stores)) {
-#'       rm(list = ls(stores[[i]], all.names = TRUE), envir = stores[[i]])
-#'       list2env(old[[i]], envir = stores[[i]])
+#'     suppressMessages(do.call(st_opts, old_opts))
+#'     if (!is.null(old_alias)) {
+#'       st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
 #'     }
 #'     unlink(root, recursive = TRUE)
 #'   }, add = TRUE)
@@ -345,7 +334,7 @@ st_rebuild <- function(plan, rebuild_fun = NULL, dry_run = FALSE) {
       p <- plan$path[[i]]
       reason <- plan$reason[[i]]
       cli::cli_inform(c(
-        " " = "{cli:::symbol$bullet} {.field {p}} ({.field {reason}})"
+        " " = "{cli::symbol$bullet} {.field {p}} ({.field {reason}})"
       ))
 
       pars <- get_parents_for(p, allow_sidecar_fallback = (lvl == 1L))
@@ -567,13 +556,12 @@ st_rebuild <- function(plan, rebuild_fun = NULL, dry_run = FALSE) {
 #' @examples
 #' local({
 #'   root <- tempfile("stamp-plan-")
-#'   stores <- list(stamp:::.stamp_aliases, stamp:::.stamp_state,
-#'                  stamp:::.stamp_opts)
-#'   old <- lapply(stores, as.list, all.names = TRUE)
+#'   old_opts <- st_opts_get()
+#'   old_alias <- st_alias_get()
 #'   on.exit({
-#'     for (i in seq_along(stores)) {
-#'       rm(list = ls(stores[[i]], all.names = TRUE), envir = stores[[i]])
-#'       list2env(old[[i]], envir = stores[[i]])
+#'     suppressMessages(do.call(st_opts, old_opts))
+#'     if (!is.null(old_alias)) {
+#'       st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
 #'     }
 #'     unlink(root, recursive = TRUE)
 #'   }, add = TRUE)

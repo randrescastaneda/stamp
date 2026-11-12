@@ -19,6 +19,8 @@ if (dev_mode && requireNamespace("pkgload", quietly = TRUE)) {
   cli::cli_inform("loading with {.pkg library}")
   library(stamp)
 }
+old_opts <- st_opts_get()
+old_alias <- st_alias_get()
 ```
 
 This vignette shows how **stamp** captures **lineage** (parents → children), how to detect **staleness**, and how to **plan & rebuild** downstream artifacts in level order.
@@ -53,16 +55,16 @@ st_opts(
   meta_format = "both"
 )
 
-root <- tempdir()
+root <- tempfile("stamp-lineage-")
 st_init(root)
 
 # A
-pA <- "A.qs"
+pA <- fs::path(root, "A.qs")
 xA <- data.frame(a = 1:3)
 st_save(xA, pA, code = function(z) z, alias = NULL)
 
 # B depends on A
-pB <- "B.qs"
+pB <- fs::path(root, "B.qs")
 xB <- transform(xA, b = a * 2)
 st_save(
   xB,
@@ -73,7 +75,7 @@ st_save(
 )
 
 # C depends on B
-pC <- "C.qs"
+pC <- fs::path(root, "C.qs")
 xC <- transform(xB, c = b + 1L)
 st_save(
   xC,
@@ -131,9 +133,6 @@ Builders are tiny functions that **produce** an artifact from its parents.
 They receive `(path, parents)` and return a list with at least `x = <object>`.
 
 ```{r}
-# Clear any previous registry
-st_clear_builders()
-
 # Register a builder for B: rebuild from A's committed version
 st_register_builder(pB, function(path, parents) {
   # parents is list(list(path=..., version_id=...))
@@ -194,3 +193,12 @@ st_info(pC, alias = NULL)
 * Use **propagate** planning to build a full downstream schedule.
 * Keep builders small, pure, and deterministic; they make rebuilds trivial.
 
+```{r cleanup, include=FALSE}
+st_clear_builders(pB)
+st_clear_builders(pC)
+suppressMessages(do.call(st_opts, old_opts))
+if (!is.null(old_alias)) {
+  st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
+}
+unlink(root, recursive = TRUE)
+```

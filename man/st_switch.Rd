@@ -21,12 +21,10 @@ stamp folder is used when functions are called without an explicit
 \examples{
 local({
   root <- tempfile("stamp-switch-")
-  stores <- list(stamp:::.stamp_aliases, stamp:::.stamp_state)
-  old <- lapply(stores, as.list, all.names = TRUE)
+  old_alias <- st_alias_get()
   on.exit({
-    for (i in seq_along(stores)) {
-      rm(list = ls(stores[[i]], all.names = TRUE), envir = stores[[i]])
-      list2env(old[[i]], envir = stores[[i]])
+    if (!is.null(old_alias)) {
+      st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
     }
     unlink(root, recursive = TRUE)
   }, add = TRUE)

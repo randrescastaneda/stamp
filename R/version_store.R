@@ -209,13 +209,12 @@
 #' @examples
 #' local({
 #'   root <- tempfile("stamp-versions-")
-#'   stores <- list(stamp:::.stamp_aliases, stamp:::.stamp_state,
-#'                  stamp:::.stamp_opts)
-#'   old <- lapply(stores, as.list, all.names = TRUE)
+#'   old_opts <- st_opts_get()
+#'   old_alias <- st_alias_get()
 #'   on.exit({
-#'     for (i in seq_along(stores)) {
-#'       rm(list = ls(stores[[i]], all.names = TRUE), envir = stores[[i]])
-#'       list2env(old[[i]], envir = stores[[i]])
+#'     suppressMessages(do.call(st_opts, old_opts))
+#'     if (!is.null(old_alias)) {
+#'       st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
 #'     }
 #'     unlink(root, recursive = TRUE)
 #'   }, add = TRUE)
@@ -310,13 +309,12 @@ st_versions <- function(path, alias = NULL) {
 #' @examples
 #' local({
 #'   root <- tempfile("stamp-latest-")
-#'   stores <- list(stamp:::.stamp_aliases, stamp:::.stamp_state,
-#'                  stamp:::.stamp_opts)
-#'   old <- lapply(stores, as.list, all.names = TRUE)
+#'   old_opts <- st_opts_get()
+#'   old_alias <- st_alias_get()
 #'   on.exit({
-#'     for (i in seq_along(stores)) {
-#'       rm(list = ls(stores[[i]], all.names = TRUE), envir = stores[[i]])
-#'       list2env(old[[i]], envir = stores[[i]])
+#'     suppressMessages(do.call(st_opts, old_opts))
+#'     if (!is.null(old_alias)) {
+#'       st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
 #'     }
 #'     unlink(root, recursive = TRUE)
 #'   }, add = TRUE)
@@ -503,13 +501,12 @@ st_latest <- function(path, alias = NULL) {
 #' @examples
 #' local({
 #'   root <- tempfile("stamp-load-version-")
-#'   stores <- list(stamp:::.stamp_aliases, stamp:::.stamp_state,
-#'                  stamp:::.stamp_opts)
-#'   old <- lapply(stores, as.list, all.names = TRUE)
+#'   old_opts <- st_opts_get()
+#'   old_alias <- st_alias_get()
 #'   on.exit({
-#'     for (i in seq_along(stores)) {
-#'       rm(list = ls(stores[[i]], all.names = TRUE), envir = stores[[i]])
-#'       list2env(old[[i]], envir = stores[[i]])
+#'     suppressMessages(do.call(st_opts, old_opts))
+#'     if (!is.null(old_alias)) {
+#'       st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
 #'     }
 #'     unlink(root, recursive = TRUE)
 #'   }, add = TRUE)
@@ -617,13 +614,12 @@ st_load_version <- function(
 #' @examples
 #' local({
 #'   root <- tempfile("stamp-lineage-")
-#'   stores <- list(stamp:::.stamp_aliases, stamp:::.stamp_state,
-#'                  stamp:::.stamp_opts)
-#'   old <- lapply(stores, as.list, all.names = TRUE)
+#'   old_opts <- st_opts_get()
+#'   old_alias <- st_alias_get()
 #'   on.exit({
-#'     for (i in seq_along(stores)) {
-#'       rm(list = ls(stores[[i]], all.names = TRUE), envir = stores[[i]])
-#'       list2env(old[[i]], envir = stores[[i]])
+#'     suppressMessages(do.call(st_opts, old_opts))
+#'     if (!is.null(old_alias)) {
+#'       st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
 #'     }
 #'     unlink(root, recursive = TRUE)
 #'   }, add = TRUE)
@@ -1276,13 +1272,12 @@ st_lineage <- function(path, depth = 1L, alias = NULL) {
 #' @examples
 #' local({
 #'   root <- tempfile("stamp-children-")
-#'   stores <- list(stamp:::.stamp_aliases, stamp:::.stamp_state,
-#'                  stamp:::.stamp_opts)
-#'   old <- lapply(stores, as.list, all.names = TRUE)
+#'   old_opts <- st_opts_get()
+#'   old_alias <- st_alias_get()
 #'   on.exit({
-#'     for (i in seq_along(stores)) {
-#'       rm(list = ls(stores[[i]], all.names = TRUE), envir = stores[[i]])
-#'       list2env(old[[i]], envir = stores[[i]])
+#'     suppressMessages(do.call(st_opts, old_opts))
+#'     if (!is.null(old_alias)) {
+#'       st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
 #'     }
 #'     unlink(root, recursive = TRUE)
 #'   }, add = TRUE)
@@ -1388,13 +1383,12 @@ st_children <- function(path, version_id = NULL, depth = 1L, alias = NULL) {
 #' @examples
 #' local({
 #'   root <- tempfile("stamp-stale-")
-#'   stores <- list(stamp:::.stamp_aliases, stamp:::.stamp_state,
-#'                  stamp:::.stamp_opts)
-#'   old <- lapply(stores, as.list, all.names = TRUE)
+#'   old_opts <- st_opts_get()
+#'   old_alias <- st_alias_get()
 #'   on.exit({
-#'     for (i in seq_along(stores)) {
-#'       rm(list = ls(stores[[i]], all.names = TRUE), envir = stores[[i]])
-#'       list2env(old[[i]], envir = stores[[i]])
+#'     suppressMessages(do.call(st_opts, old_opts))
+#'     if (!is.null(old_alias)) {
+#'       st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
 #'     }
 #'     unlink(root, recursive = TRUE)
 #'   }, add = TRUE)
@@ -1497,13 +1491,12 @@ st_is_stale <- function(path, alias = NULL, request = NULL) {
 #' @examples
 #' local({
 #'   root <- tempfile("stamp-catalog-")
-#'   stores <- list(stamp:::.stamp_aliases, stamp:::.stamp_state,
-#'                  stamp:::.stamp_opts)
-#'   old <- lapply(stores, as.list, all.names = TRUE)
+#'   old_opts <- st_opts_get()
+#'   old_alias <- st_alias_get()
 #'   on.exit({
-#'     for (i in seq_along(stores)) {
-#'       rm(list = ls(stores[[i]], all.names = TRUE), envir = stores[[i]])
-#'       list2env(old[[i]], envir = stores[[i]])
+#'     suppressMessages(do.call(st_opts, old_opts))
+#'     if (!is.null(old_alias)) {
+#'       st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
 #'     }
 #'     unlink(root, recursive = TRUE)
 #'   }, add = TRUE)
