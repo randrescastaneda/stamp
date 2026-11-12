@@ -201,18 +201,7 @@ test_that("deferred st_path S3 printing preserves the path object", {
   expect_error(stamp:::st_path(c("a", "b")))
 })
 
-test_that("option mirrors fill missing keys but respect session overrides", {
-  local_stamp_state()
-  local_st_opts(meta_format = "both")
-  options(stamp.meta_format = NULL, stamp.versioning = "user_override")
-  stamp:::.mirror_opts_to_base()
-  expect_identical(getOption("stamp.meta_format"), "both")
-  expect_identical(getOption("stamp.versioning"), "user_override")
-  suppressMessages(st_opts(meta_format = "json"))
-  expect_identical(getOption("stamp.meta_format"), "both")
-})
-
-test_that("lifecycle hooks restore absent and existing CLI themes in child R", {
+test_that("loading and unloading preserve user options and working directory", {
   local_stamp_state()
   td <- withr::local_tempdir()
   script <- fs::path(td, "lifecycle.R")
@@ -221,18 +210,26 @@ test_that("lifecycle hooks restore absent and existing CLI themes in child R", {
   writeLines(c(
     paste0(".libPaths(", paste(deparse(.libPaths()), collapse = ""), ")"),
     "args <- commandArgs(TRUE)",
-    "options(cli.user_theme = NULL, stamp.meta_format = NULL)",
+    "imports <- read.dcf(file.path(args[1], 'stamp', 'DESCRIPTION'))[1, 'Imports']",
+    "imports <- trimws(sub(' *[(].*', '', strsplit(imports, ',')[[1]]))",
+    "invisible(lapply(imports, loadNamespace))",
+    "for (theme in list(NULL, list(custom = list(color = 'green')))) {",
+    "  options(cli.user_theme = theme, stamp.meta_format = NULL)",
+    "  before <- options()",
+    "  wd <- getwd()",
+    "  loadNamespace('stamp', lib.loc = args[1])",
+    "  stopifnot(identical(options(), before), identical(getwd(), wd))",
+    "  stopifnot(identical(stamp::st_opts_get('meta_format'), 'json'))",
+    "  unloadNamespace('stamp')",
+    "  stopifnot(identical(options(), before), identical(getwd(), wd))",
+    "}",
+    "options(cli.user_theme = list(original = TRUE), stamp.meta_format = 'user_override')",
+    "before <- options()",
     "loadNamespace('stamp', lib.loc = args[1])",
-    "stopifnot(identical(getOption('stamp.meta_format'), 'json'))",
-    "stopifnot(identical(getOption('cli.user_theme')$span.red$color, 'red'))",
+    "options(cli.user_theme = list(updated = TRUE))",
+    "before$cli.user_theme <- list(updated = TRUE)",
     "unloadNamespace('stamp')",
-    "stopifnot(is.null(getOption('cli.user_theme')))",
-    "prior <- list(custom = list(color = 'green'))",
-    "options(cli.user_theme = prior, stamp.meta_format = 'user_override')",
-    "loadNamespace('stamp', lib.loc = args[1])",
-    "stopifnot(identical(getOption('stamp.meta_format'), 'user_override'))",
-    "unloadNamespace('stamp')",
-    "stopifnot(identical(getOption('cli.user_theme'), prior))",
+    "stopifnot(identical(options(), before))",
     "saveRDS(TRUE, args[2])"
   ), script)
   r <- file.path(R.home("bin"), if (.Platform$OS.type == "windows") "R.exe" else "R")
@@ -240,9 +237,8 @@ test_that("lifecycle hooks restore absent and existing CLI themes in child R", {
                          "--args", shQuote(dirname(ns_path)), shQuote(result)),
                     stdout = TRUE, stderr = TRUE)
   status <- attr(output, "status")
-  expect_true(is.null(status) || identical(status, 0L),
-              info = paste(output, collapse = "\n"))
-  expect_true(file.exists(result))
+  expect_identical(status %||% 0L, 0L, info = paste(output, collapse = "\n"))
+  expect_identical(file.exists(result), TRUE)
   if (file.exists(result)) expect_identical(readRDS(result), TRUE)
 })
 
