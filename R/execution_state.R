@@ -52,6 +52,14 @@
   return(norm)
 }
 
+# Compare catalog spellings without resolving stored paths on disk.
+.st_catalog_binding_path <- function(path) {
+  if (.Platform$OS.type == "windows") {
+    return(chartr("\\", "/", path))
+  }
+  return(path)
+}
+
 .st_request_normalize <- function(request, alias = NULL,
                                   allow_deferred = FALSE) {
   required <- c("schema", "path", "root", "parents", "required_components",
@@ -334,7 +342,8 @@
 # requires modern request proof on its own output.
 .st_execution_validate_pin <- function(path, version_id, alias = NULL,
                                        require_checksum = FALSE,
-                                       .context = NULL) {
+                                       .context = NULL,
+                                       .normalize_catalog_separators = FALSE) {
   norm <- .st_execution_path(path, alias)
   if (!.st_proof_string(version_id)) rlang::abort("Missing snapshot pin.")
   key <- paste(norm$logical_path, version_id, sep = "\n")
@@ -348,8 +357,11 @@
   art <- catalog$artifacts[catalog$artifacts$artifact_id == aid]
   row <- catalog$versions[catalog$versions$artifact_id == aid &
     catalog$versions$version_id == requested_id]
+  path_key <- if (.normalize_catalog_separators) .st_catalog_binding_path else
+    identity
   if (nrow(art) != 1L || nrow(row) != 1L ||
-      !identical(as.character(art$path[[1L]]), norm$logical_path)) {
+      !identical(path_key(as.character(art$path[[1L]])),
+        path_key(norm$logical_path))) {
     rlang::abort("Snapshot catalog binding is missing or contradictory.")
   }
   vdir <- .st_version_dir(norm$rel_path, version_id, norm$alias)

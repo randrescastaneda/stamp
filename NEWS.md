@@ -1,3 +1,11 @@
+# stamp (development version)
+
+* Added opt-in `st_reconcile_latest()` to reconcile one stale catalog pointer
+  to the already-newest retained version after validating its recorded proof
+  and current files. It defaults to a read-only dry-run; applying requires
+  filelock locks and changes only the pointer, not data, versions or history.
+  Existing APIs, defaults and automatic behavior are unchanged.
+
 # stamp 0.1.1
 
 * Loading stamp no longer adds global R options or changes the user's CLI theme.

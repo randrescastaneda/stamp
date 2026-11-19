@@ -45,7 +45,8 @@ test_that("M2 adds only the two approved public execution interfaces", {
     "st_opts_reset", "st_pk", "st_plan_rebuild", "st_prune_versions",
     "st_read_sidecar", "st_rebuild", "st_register_builder", "st_register_format",
     "st_restore", "st_save", "st_should_save", "st_switch", "st_versions",
-    "st_with_pk", "st_execution_info", "st_record_outcome")
+    "st_with_pk", "st_execution_info", "st_record_outcome",
+    "st_reconcile_latest")
   expect_setequal(getNamespaceExports("stamp"), expected)
   expect_identical(names(formals(getExportedValue("stamp", "st_execution_info"))),
     c("path", "receipt_id", "alias"))
