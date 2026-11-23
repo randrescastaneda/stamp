@@ -25,10 +25,17 @@ test_vignettes_individual.R
 /*.tar.gz
 
 # Compound GPID managed items (junctions + copied file - do not commit)
-.github/prompts/
-.github/skills/
-.github/agents/
-.github/instructions/
-.github/copilot-instructions.md
-
-
+.compound-gpid/active-manifest.json
+.compound-gpid/*.bak
+.compound-gpid/*.tmp
+.compound-gpid/active/
+.compound-gpid/generations/
+.compound-gpid/managed-files.json
+.compound-gpid/projection-ownership.json
+.compound-gpid/projection-transaction.json
+.compound-gpid/quarantine/
+.compound-gpid/retired/
+.compound-gpid/staging/
+.kilo
+.kilo/AGENTS.md
+.kilo/kilo.json

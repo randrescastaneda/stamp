@@ -3,7 +3,7 @@ language: "r"
 project-type: "package"
 review-depth: "standard"
 created: "2026-03-23"
-cg-schema-version: "2026-06-13-goal-execution-work-reports-milestone-objective"
+cg-schema-version: "2026-09-09-c-research-workspace-migration"
 ---
 
 # Compound GPID — Project Config
