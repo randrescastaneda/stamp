@@ -155,6 +155,9 @@
 #' @keywords internal
 .st_catalog_read <- function(alias = NULL) {
   p <- .st_catalog_path(alias = alias)
+  if (!is.null(getOption("stamp.execution_input_root"))) {
+    .st_execution_confine(p, .st_execution_scoped_alias_root(alias))
+  }
   cat <- if (fs::file_exists(p)) .st_read_qs2(p) else .st_catalog_empty()
   # Coerce to data.table invariant if loaded catalog used older data.frame layout
   if (!is.data.table(cat$artifacts)) {
@@ -474,7 +477,7 @@ st_latest <- function(path, alias = NULL) {
 #'
 #' The function will abort if the requested version snapshot does not
 #' exist or if there is no registered format handler for the artifact's
-#' format. When available, snapshot sidecar metadata selects the reader
+#' format. By default, available snapshot sidecar metadata selects the reader
 #' independently of the current default format. With
 #' `st_opts(verify_on_load = TRUE)`, recorded file and content hashes are
 #' checked and mismatches warn when `verbose = TRUE`. This does not apply
@@ -492,12 +495,28 @@ st_latest <- function(path, alias = NULL) {
 #' @param ... Additional arguments forwarded to the format's read function (e.g. `read` options).
 #' @param verbose Logical; if TRUE (default), print informational messages.
 #' @param alias Optional stamp alias to target a specific stamp folder.
+#' @param snapshot_file_hash Optional writer-captured Stamp file checksum
+#'   (16 lowercase hexadecimal characters). `NULL` keeps the default loader.
 #' @return The object produced by the format-specific read handler (typically an R object loaded from disk).
 #' @details Native RDS/QS2 snapshots use only their own recorded original
 #'   data.table key descriptor. No key is inferred from live metadata, PKs or
 #'   sorted rows. Invalid or row-order-inconsistent descriptors abort without
 #'   reordering the returned data; legacy snapshots without descriptors retain
 #'   their previous behavior.
+#'
+#'   Use `snapshot_file_hash` only for trusted, unchanged physical copies, with
+#'   `options(stamp.execution_input_root = ...)` set to an existing absolute
+#'   enclosing directory. Supply an exact version ID as returned by [st_save()]
+#'   and the file hash captured at save time (for example, the `file_hash` from
+#'   [st_read_sidecar()] at the original store, when recorded). This read-only
+#'   mode requires a matching artifact checksum before reading any saved
+#'   object, and an in-scope copied sidecar naming `rds` or `qs2` as the saved
+#'   format. JSON is preferred when present. The checksum covers artifact bytes
+#'   only; it does not authenticate sidecar metadata or establish catalog,
+#'   lineage, or rebuild proof. No other version is tried.
+#' @param snapshot_root Optional explicit canonical copy root, equal to the
+#'   configured execution input root. Requires `snapshot_file_hash` and replaces
+#'   `alias` for this read. The reader does not register the root.
 #' @examples
 #' local({
 #'   root <- tempfile("stamp-load-version-")
@@ -522,67 +541,140 @@ st_load_version <- function(
   version_id,
   verbose = TRUE,
   ...,
-  alias = NULL
+  alias = NULL,
+  snapshot_file_hash = NULL,
+  snapshot_root = NULL
 ) {
-  # Normalize path to get rel_path for version operations
-  norm <- .st_normalize_user_path(path, alias = alias, must_exist = FALSE)
+  copied <- !is.null(snapshot_file_hash)
+  if (!is.null(snapshot_root) && !copied) {
+    cli::cli_abort("Snapshot root requires a captured file checksum.")
+  }
+  if (copied) {
+    if (!.st_proof_string(snapshot_file_hash) ||
+        !grepl("^[0-9a-f]{16}\\z", snapshot_file_hash, perl = TRUE)) {
+      cli::cli_abort("Supply a 16-digit lowercase Stamp snapshot file hash.")
+    }
+    if (!.st_proof_string(version_id) ||
+        !grepl("^[0-9a-f]{16}(-[0-9]{10})?\\z", version_id, perl = TRUE)) {
+      cli::cli_abort("Supply an exact Stamp snapshot version ID.")
+    }
+    if (!is.null(snapshot_root)) {
+      common <- getOption("stamp.execution_input_root")
+      if (!is.null(alias) || !.st_proof_string(snapshot_root) ||
+          !fs::is_absolute_path(snapshot_root) || !fs::dir_exists(snapshot_root) ||
+          !identical(snapshot_root, common) ||
+          !identical(as.character(fs::path_real(snapshot_root)), snapshot_root)) {
+        cli::cli_abort("Snapshot root must match the configured canonical scope.")
+      }
+      root <- .st_execution_physical(snapshot_root)
+      logical_path <- .st_normalize_path(fs::path_norm(fs::path_abs(path, start = root)))
+      if (identical(logical_path, root) || !.st_execution_inside(logical_path, root)) {
+        cli::cli_abort("Snapshot path escapes its physical root.")
+      }
+      norm <- list(logical_path = logical_path)
+    } else {
+      norm <- .st_execution_path(path, alias)
+      root <- .st_execution_scoped_alias_root(norm$alias)
+    }
+  } else {
+    norm <- .st_normalize_user_path(path, alias = alias, must_exist = FALSE)
+  }
   rel_path <- norm$rel_path
   versioning_alias <- norm$alias
 
-  vdir <- .st_version_dir(rel_path, version_id, alias = versioning_alias)
+  vdir <- if (is.null(snapshot_root)) {
+    .st_version_dir(rel_path, version_id, alias = versioning_alias)
+  } else {
+    fs::path(norm$logical_path, "versions", version_id)
+  }
   art <- fs::path(vdir, "artifact")
+  meta_json <- fs::path(vdir, "sidecar.json")
+  meta_qs2 <- fs::path(vdir, "sidecar.qs2")
+  if (copied) {
+    physical <- vapply(
+      c(path = norm$logical_path, artifact = art, json = meta_json,
+        qs2 = meta_qs2),
+      .st_execution_physical, character(1L)
+    )
+    if (!all(vapply(physical, .st_execution_inside, logical(1L), root = root))) {
+      cli::cli_abort("Snapshot path escapes its physical alias root.")
+    }
+    art <- physical[["artifact"]]
+    meta_json <- physical[["json"]]
+    meta_qs2 <- physical[["qs2"]]
+  }
   if (!fs::file_exists(art)) {
     cli::cli_abort(
       "Version {.field {version_id}} not found for {.field {path}}."
     )
   }
 
-  # Inspect both copies so an unreadable/legacy preferred copy cannot hide a
-  # readable modern marker. Raw data recovery is not proof certification.
-  meta_json <- fs::path(vdir, "sidecar.json")
-  meta_qs2 <- fs::path(vdir, "sidecar.qs2")
-  json <- tryCatch({
-    if (fs::file_exists(meta_json)) {
-      jsonlite::read_json(meta_json, simplifyVector = TRUE)
-    } else NULL
-  }, error = function(e) NULL)
-  qs <- tryCatch({
-    if (fs::file_exists(meta_qs2)) .st_read_qs2(meta_qs2) else NULL
-  }, error = function(e) NULL)
-  if (!is.list(json)) json <- NULL
-  if (!is.list(qs)) qs <- NULL
-  if (.st_sidecar_is_modern(json) || .st_sidecar_is_modern(qs)) {
-    meta <- st_read_sidecar(rel_path, alias = versioning_alias,
-      version_id = version_id)
-  } else {
-    meta <- json %||% qs
-  }
-  fmt <- meta$format
-  if (is.null(fmt)) {
-    if (.st_sidecar_is_modern(meta)) {
-      cli::cli_abort("Modern snapshot is missing its physical format.")
+  if (copied) {
+    if (!fs::is_file(art) || !identical(st_hash_file(art), snapshot_file_hash)) {
+      cli::cli_abort("Snapshot file hash mismatch for {.field {version_id}}.")
     }
-    fmt <- .st_guess_format(path) %||% st_opts("default_format", .get = TRUE)
-  }
-  if (!is.character(fmt) || length(fmt) != 1L || is.na(fmt) || !nzchar(fmt)) {
-    cli::cli_abort("Invalid saved physical format for version load.")
-  }
-  h <- rlang::env_get(.st_formats_env, fmt, default = NULL)
-  if (is.null(h)) {
-    cli::cli_abort("Unknown format {.field {fmt}} for version load.")
+    # Read only physical format and restoration metadata, not typed proof.
+    meta <- if (fs::is_file(meta_json)) {
+      jsonlite::read_json(meta_json, simplifyVector = TRUE)
+    } else if (fs::is_file(meta_qs2)) {
+      .st_read_qs2(meta_qs2)
+    } else NULL
+    fmt <- if (is.list(meta)) meta[["format"]] else NULL
+    if (!.st_proof_string(fmt) || !fmt %in% c("rds", "qs2") ||
+        (!is.null(snapshot_root) && !identical(as.character(fs::path_ext(path)), fmt))) {
+      cli::cli_abort("Snapshot copy requires saved format {.val rds} or {.val qs2}.")
+    }
+    read <- .st_wrap_reader(if (fmt == "rds") .st_rds_read else .st_read_qs2)
+  } else {
+    # Inspect both copies so an unreadable/legacy preferred copy cannot hide a
+    # readable modern marker. Raw data recovery is not proof certification.
+    json <- tryCatch({
+      if (fs::file_exists(meta_json)) {
+        jsonlite::read_json(meta_json, simplifyVector = TRUE)
+      } else NULL
+    }, error = function(e) NULL)
+    qs <- tryCatch({
+      if (fs::file_exists(meta_qs2)) .st_read_qs2(meta_qs2) else NULL
+    }, error = function(e) NULL)
+    if (!is.list(json)) json <- NULL
+    if (!is.list(qs)) qs <- NULL
+    if (.st_sidecar_is_modern(json) || .st_sidecar_is_modern(qs)) {
+      meta <- st_read_sidecar(rel_path, alias = versioning_alias,
+        version_id = version_id)
+    } else {
+      meta <- json %||% qs
+    }
+    fmt <- meta$format
+    if (is.null(fmt)) {
+      if (.st_sidecar_is_modern(meta)) {
+        cli::cli_abort("Modern snapshot is missing its physical format.")
+      }
+      fmt <- .st_guess_format(path) %||% st_opts("default_format", .get = TRUE)
+    }
+    if (!is.character(fmt) || length(fmt) != 1L || is.na(fmt) || !nzchar(fmt)) {
+      cli::cli_abort("Invalid saved physical format for version load.")
+    }
+    h <- rlang::env_get(.st_formats_env, fmt, default = NULL)
+    if (is.null(h)) {
+      cli::cli_abort("Unknown format {.field {fmt}} for version load.")
+    }
+    read <- h$read
   }
 
   if (isTRUE(st_opts("verify_on_load", .get = TRUE)) &&
       is.character(meta$file_hash) && length(meta$file_hash) == 1L &&
       !is.na(meta$file_hash) && nzchar(meta$file_hash)) {
-    now <- tryCatch(st_hash_file(art), error = function(e) NA_character_)
+    now <- if (copied) {
+      snapshot_file_hash
+    } else {
+      tryCatch(st_hash_file(art), error = function(e) NA_character_)
+    }
     if (!is.na(now) && !identical(now, meta$file_hash) && isTRUE(verbose)) {
       cli::cli_warn("File hash mismatch for historical version {.field {version_id}} (sidecar vs disk).")
     }
   }
 
-  # Read the artifact with the registered reader
-  res <- h$read(art, verbose = verbose, ...)
+  res <- read(art, verbose = verbose, ...)
 
   if (isTRUE(st_opts("verify_on_load", .get = TRUE)) &&
       is.character(meta$content_hash) && length(meta$content_hash) == 1L &&

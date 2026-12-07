@@ -1463,8 +1463,12 @@ st_should_save <- function(path, x = NULL, code = NULL, alias = NULL,
     }
     for (parent in request$parents) {
       tryCatch(
-        .st_execution_validate_pin(parent$path, parent$version_id,
-                                   alias = norm$alias, require_checksum = TRUE),
+        {
+          pin <- .st_execution_validate_parent(parent, norm$alias)
+          if (!is.null(pin$norm$input_root)) {
+            .st_execution_dependencies(pin, pin$norm$alias)
+          }
+        },
         error = function(e) .st_save_block("missing_parent", conditionMessage(e))
       )
     }

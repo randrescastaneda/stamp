@@ -52,6 +52,112 @@
   return(norm)
 }
 
+.st_execution_inside <- function(path, root) {
+  prefix <- if (endsWith(root, "/")) root else paste0(root, "/")
+  identical(path, root) || startsWith(path, prefix)
+}
+
+# Resolve existing ancestors too: an absent file inside a linked directory
+# must not turn an out-of-scope location into an ordinary missing pin.
+.st_execution_physical <- function(path) {
+  ancestor <- as.character(path)
+  tail <- character()
+  while (!fs::file_exists(ancestor) && !fs::link_exists(ancestor)) {
+    above <- dirname(ancestor)
+    if (identical(above, ancestor)) break
+    tail <- c(basename(ancestor), tail)
+    ancestor <- above
+  }
+  real <- tryCatch(fs::path_real(ancestor), error = function(e) {
+    .st_request_abort("invalid_request", "Cannot resolve physical input path.")
+  })
+  return(.st_normalize_path(fs::path(real, paste(tail, collapse = "/"))))
+}
+
+.st_execution_confine <- function(paths, root) {
+  for (path in paths) {
+    if (!.st_execution_inside(.st_execution_physical(path), root)) {
+      .st_request_abort("invalid_request", "Path escapes its physical root.")
+    }
+  }
+}
+
+# Only an explicit absolute pin outside the child's alias can select another
+# alias. The stored identity remains the owning alias's logical path.
+.st_execution_parent_path <- function(parent, alias, .input_root = NULL) {
+  path <- parent$path
+  option <- getOption("stamp.execution_input_root")
+  if (is.null(option) || !.st_proof_string(path) ||
+      !fs::is_absolute_path(path)) {
+    norm <- .st_execution_path(path, alias)
+  } else {
+    child_root <- .st_normalize_path(.st_root_dir(alias))
+    absolute <- .st_normalize_path(path)
+    if (.st_execution_inside(absolute, child_root)) {
+      norm <- .st_execution_path(path, alias)
+    } else {
+      if (!.st_proof_string(parent$version_id) ||
+          !.st_proof_string(option) || !fs::is_absolute_path(option) ||
+          !fs::dir_exists(option)) {
+        .st_request_abort("invalid_request",
+          "External input requires an exact pin and an absolute input root.")
+      }
+      registered <- st_alias_list()
+      roots <- .st_normalize_path(registered$root)
+      candidates <- which(vapply(roots, function(root) {
+        .st_execution_inside(absolute, root)
+      }, logical(1L)))
+      if (length(candidates)) {
+        candidates <- candidates[nchar(roots[candidates]) ==
+                                   max(nchar(roots[candidates]))]
+      }
+      if (length(candidates) != 1L) {
+        .st_request_abort("invalid_request", "External input owner is ambiguous or absent.")
+      }
+      .input_root <- .st_execution_physical(option)
+      norm <- .st_execution_path(absolute, registered$alias[[candidates]])
+      owner_root <- .st_execution_physical(norm$artifact$root)
+      child_root <- .st_execution_physical(child_root)
+      .st_execution_confine(child_root, .input_root)
+      if (.st_execution_inside(child_root, owner_root)) {
+        .st_request_abort("invalid_request", "Output root is inside an input alias.")
+      }
+    }
+  }
+  if (!is.null(.input_root)) {
+    owner_root <- .st_execution_physical(norm$artifact$root)
+    .st_execution_confine(owner_root, .input_root)
+    .st_execution_confine(norm$storage_dir, owner_root)
+    norm$input_root <- .input_root
+    norm$input_alias_root <- owner_root
+  }
+  return(norm)
+}
+
+.st_execution_scoped_alias_root <- function(alias) {
+  common <- getOption("stamp.execution_input_root")
+  if (!.st_proof_string(common) || !fs::is_absolute_path(common) ||
+      !fs::dir_exists(common)) {
+    .st_request_abort("invalid_request", "Invalid execution input root.")
+  }
+  root <- .st_execution_physical(.st_root_dir(alias))
+  .st_execution_confine(root, .st_execution_physical(common))
+  return(root)
+}
+
+.st_execution_confine_output <- function(norm) {
+  root <- .st_execution_scoped_alias_root(norm$alias)
+  catalog <- .st_catalog_path(norm$alias)
+  paths <- c(norm$storage_path, catalog,
+    paste0(norm$storage_path, ".lock"),
+    fs::path(fs::path_dir(catalog), "catalog.lock"),
+    .st_sidecar_path(norm$rel_path, "json", alias = norm$alias),
+    .st_sidecar_path(norm$rel_path, "qs2", alias = norm$alias),
+    fs::path(norm$storage_dir,
+      c("versions", "stmeta", "executions", "current-execution.json")))
+  .st_execution_confine(paths, root)
+}
+
 .st_request_normalize <- function(request, alias = NULL,
                                   allow_deferred = FALSE) {
   required <- c("schema", "path", "root", "parents", "required_components",
@@ -69,16 +175,21 @@
       !identical(request$root, !length(request$parents))) {
     .st_request_abort("invalid_request", "Invalid root or parent declaration.")
   }
-  parents <- lapply(request$parents, function(parent) {
+  parents <- vector("list", length(request$parents))
+  for (i in seq_along(parents)) {
+    parent <- request$parents[[i]]
     if (!.st_proof_names(parent, empty = FALSE) ||
         !setequal(names(parent), c("path", "version_id")) ||
         (!.st_proof_string(parent$version_id) &&
           !(allow_deferred && is.null(parent$version_id)))) {
       .st_request_abort("invalid_request", "Invalid parent pin.")
     }
-    pnorm <- .st_execution_path(parent$path, norm$alias)
-    list(path = pnorm$logical_path, version_id = parent$version_id)
-  })
+    pnorm <- .st_execution_parent_path(parent, norm$alias)
+    parents[[i]] <- list(path = pnorm$logical_path, version_id = parent$version_id)
+  }
+  if (!is.null(getOption("stamp.execution_input_root"))) {
+    .st_execution_confine_output(norm)
+  }
   identities <- vapply(parents, `[[`, character(1L), "path")
   if (anyDuplicated(identities) || norm$logical_path %in% identities) {
     .st_request_abort("invalid_request", "Duplicate or self parent identity.")
@@ -197,7 +308,12 @@
         }
         next
       }
-      pnorm <- .st_execution_path(parent$path, alias)
+      pnorm <- .st_execution_parent_path(parent, alias)
+      if (!is.null(pnorm$input_root)) {
+        pin <- .st_execution_validate_parent(parent, alias, context, norm = pnorm)
+        .st_execution_dependencies(pin, pnorm$alias, context)
+        next
+      }
       if (!fs::file_exists(pnorm$storage_path) ||
           is.na(st_latest(parent$path, alias = alias))) {
         .st_request_abort("missing_parent", "Parent output is unavailable.")
@@ -333,14 +449,22 @@
 # This also accepts legacy parent snapshots; success publication additionally
 # requires modern request proof on its own output.
 .st_execution_validate_pin <- function(path, version_id, alias = NULL,
-                                       require_checksum = FALSE,
-                                       .context = NULL) {
-  norm <- .st_execution_path(path, alias)
+                                        require_checksum = FALSE,
+                                        .context = NULL, .norm = NULL) {
+  norm <- .norm %||% .st_execution_path(path, alias)
+  scoped <- !is.null(getOption("stamp.execution_input_root"))
+  if (scoped) {
+    .st_execution_confine_output(norm)
+    read_root <- .st_execution_physical(norm$artifact$root)
+  }
   if (!.st_proof_string(version_id)) rlang::abort("Missing snapshot pin.")
-  key <- paste(norm$logical_path, version_id, sep = "\n")
+  key <- .st_execution_pin_key(norm, version_id)
   if (require_checksum && !is.null(.context) &&
       exists(key, envir = .context$pins, inherits = FALSE)) {
     return(.context$pins[[key]])
+  }
+  if (!is.null(norm$input_root)) {
+    .st_execution_confine(.st_catalog_path(norm$alias), norm$input_alias_root)
   }
   catalog <- .st_catalog_read(alias = norm$alias)
   aid <- .st_artifact_id(norm$logical_path)
@@ -348,12 +472,25 @@
   art <- catalog$artifacts[catalog$artifacts$artifact_id == aid]
   row <- catalog$versions[catalog$versions$artifact_id == aid &
     catalog$versions$version_id == requested_id]
+  if (!is.null(norm$input_root) && (!nrow(art) || !nrow(row))) {
+    .st_request_abort("missing_parent", "Exact input pin is not retained.")
+  }
   if (nrow(art) != 1L || nrow(row) != 1L ||
       !identical(as.character(art$path[[1L]]), norm$logical_path)) {
     rlang::abort("Snapshot catalog binding is missing or contradictory.")
   }
   vdir <- .st_version_dir(norm$rel_path, version_id, norm$alias)
   bytes <- fs::path(vdir, "artifact")
+  pfile <- fs::path(vdir, "parents.json")
+  if (scoped) {
+    .st_execution_confine(c(bytes, pfile,
+      fs::path(vdir, c("sidecar.json", "sidecar.qs2"))), read_root)
+  }
+  if (!is.null(norm$input_root)) {
+    if (!fs::file_exists(bytes)) {
+      .st_request_abort("missing_parent", "Exact input snapshot is missing.")
+    }
+  }
   if (!fs::file_exists(bytes)) rlang::abort("Retained snapshot is missing.")
   mode <- as.character(row$sidecar_format[[1L]])
   extensions <- switch(mode, json = "json", qs2 = "qs2",
@@ -384,7 +521,6 @@
     rlang::abort("Snapshot bytes disagree with the saved checksum.")
   }
   parents <- .st_parents_normalize(meta$parents)
-  pfile <- fs::path(vdir, "parents.json")
   saved_parents <- if (fs::file_exists(pfile)) {
     .st_parents_normalize(jsonlite::read_json(pfile, simplifyVector = FALSE))
   } else list()
@@ -415,6 +551,19 @@
   return(pin)
 }
 
+.st_execution_pin_key <- function(norm, version_id) {
+  key <- paste(norm$logical_path, version_id, sep = "\n")
+  if (is.null(norm$input_root)) return(key)
+  return(paste(norm$input_root, norm$alias, key, sep = "\n"))
+}
+
+.st_execution_validate_parent <- function(parent, alias, context = NULL,
+                                          .input_root = NULL, norm = NULL) {
+  norm <- norm %||% .st_execution_parent_path(parent, alias, .input_root)
+  .st_execution_validate_pin(parent$path, parent$version_id, norm$alias,
+    require_checksum = TRUE, .context = context, .norm = norm)
+}
+
 .st_execution_current <- function(pin) {
   norm <- pin$norm
   if (!fs::file_exists(norm$storage_path) ||
@@ -441,7 +590,7 @@
 
 .st_execution_dependencies <- function(pin, alias = NULL, .context = NULL) {
   if (is.null(.context)) .context <- .st_execution_context()
-  key <- paste(pin$norm$logical_path, pin$output$version_id, sep = "\n")
+  key <- .st_execution_pin_key(pin$norm, pin$output$version_id)
   if (exists(key, envir = .context$active, inherits = FALSE)) {
     rlang::abort("Cyclic retained snapshot provenance.")
   }
@@ -455,19 +604,19 @@
   .context$active[[key]] <- TRUE
   .context$pins[[key]] <- pin
   on.exit(rm(list = key, envir = .context$active), add = TRUE)
-  references <- key
+  references <- paste(pin$norm$logical_path, pin$output$version_id, sep = "\n")
   for (parent in .st_parents_normalize(pin$metadata$parents)) {
-    norm <- .st_execution_path(parent$path, alias)
-    parent_key <- paste(norm$logical_path, parent$version_id, sep = "\n")
+    norm <- .st_execution_parent_path(parent, alias, pin$norm$input_root)
+    parent_key <- .st_execution_pin_key(norm, parent$version_id)
     if (exists(parent_key, envir = .context$active, inherits = FALSE)) {
       rlang::abort("Cyclic retained snapshot provenance.")
     }
     if (exists(parent_key, envir = .context$completed, inherits = FALSE)) {
       dependencies <- .context$completed[[parent_key]]
     } else {
-      dependency <- .st_execution_validate_pin(parent$path, parent$version_id,
-        alias, require_checksum = TRUE, .context = .context)
-      dependencies <- .st_execution_dependencies(dependency, alias, .context)
+      dependency <- .st_execution_validate_parent(parent, alias, .context,
+        norm = norm)
+      dependencies <- .st_execution_dependencies(dependency, norm$alias, .context)
     }
     references <- c(references, dependencies)
   }
@@ -533,9 +682,8 @@
     rlang::abort("Committed request and output proof contradict each other.")
   }
   for (parent in record$request$parents) {
-    dependency <- .st_execution_validate_pin(parent$path, parent$version_id,
-      alias, require_checksum = TRUE, .context = .context)
-    .st_execution_dependencies(dependency, alias, .context)
+    dependency <- .st_execution_validate_parent(parent, alias, .context)
+    .st_execution_dependencies(dependency, dependency$norm$alias, .context)
   }
   return(pin)
 }
@@ -547,11 +695,17 @@
   if (is.null(.context)) .context <- .st_execution_context()
   norm <- .st_execution_path(path, alias)
   base <- fs::path(norm$storage_dir, "executions")
+  scoped <- !is.null(getOption("stamp.execution_input_root"))
+  if (scoped) {
+    .st_execution_confine_output(norm)
+    read_root <- .st_execution_physical(norm$artifact$root)
+  }
   markers <- if (fs::dir_exists(base)) {
     fs::dir_ls(base, recurse = TRUE, type = "file", regexp = "/COMMITTED$")
   } else character()
   records <- lapply(markers, function(marker) {
     file <- fs::path(fs::path_dir(marker), "receipt.json")
+    if (scoped) .st_execution_confine(c(marker, file), read_root)
     if (!fs::file_exists(file) ||
         !identical(readLines(marker, warn = FALSE), st_hash_file(file))) {
       rlang::abort("Committed receipt checksum is invalid.")
@@ -691,6 +845,9 @@
     request_kind = if (preview) "preview" else "effective",
     request = request, outcome = outcome, output = output, failure = failure,
     created_at = .st_now_utc(), audit = request$audit %||% NULL)
+  if (!is.null(getOption("stamp.execution_input_root"))) {
+    .st_execution_confine(dir, .st_execution_physical(norm$artifact$root))
+  }
   fs::dir_create(dir)
   receipt <- fs::path(dir, "receipt.json")
   jsonlite::write_json(.st_execution_record_wire(record), receipt,
@@ -712,6 +869,9 @@
 #' In a valid store, an explicit unknown receipt ID errors; an explicit ID never
 #' falls back to the latest record. This function inspects proof, not a new
 #' requested calculation. Use [st_plan_rebuild()] for requested currentness.
+#' For proof with inputs from separate registered folders in isolated TEST
+#' storage, register those folders at their recorded paths and restore the
+#' approved `stamp.execution_input_root` when inspecting the receipt.
 #' @param path Artifact logical path.
 #' @param receipt_id Exact receipt or outcome ID; NULL selects the latest record.
 #' @param alias Optional stamp alias.
@@ -884,9 +1044,8 @@ st_record_outcome <- function(path, outcome, request, failure = NULL,
     rlang::abort("Saved output proof does not satisfy the effective request.")
   }
   for (parent in request$parents) {
-    dependency <- .st_execution_validate_pin(parent$path, parent$version_id,
-      norm$alias, require_checksum = TRUE, .context = context)
-    .st_execution_dependencies(dependency, norm$alias, context)
+    dependency <- .st_execution_validate_parent(parent, norm$alias, context)
+    .st_execution_dependencies(dependency, dependency$norm$alias, context)
   }
   .st_execution_dependencies(pin, norm$alias, context)
   records <- .st_execution_records(path, norm$alias, .context = context)
@@ -940,10 +1099,9 @@ st_record_outcome <- function(path, outcome, request, failure = NULL,
         if (!is.null(pin$version_id)) {
           references <- c(references, paste(pin$path, pin$version_id, sep = "\n"))
           if (startsWith(record$outcome, "success_")) {
-            dependency <- .st_execution_validate_pin(pin$path, pin$version_id,
-              alias, require_checksum = TRUE, .context = context)
+            dependency <- .st_execution_validate_parent(pin, alias, context)
             references <- c(references,
-              .st_execution_dependencies(dependency, alias, context))
+              .st_execution_dependencies(dependency, dependency$norm$alias, context))
           }
         }
       }

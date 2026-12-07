@@ -30,6 +30,9 @@ Byte checksum streaming does not invoke the artifact format reader.
 In a valid store, an explicit unknown receipt ID errors; an explicit ID never
 falls back to the latest record. This function inspects proof, not a new
 requested calculation. Use \code{\link[=st_plan_rebuild]{st_plan_rebuild()}} for requested currentness.
+For proof with inputs from separate registered folders in isolated TEST
+storage, register those folders at their recorded paths and restore the
+approved \code{stamp.execution_input_root} when inspecting the receipt.
 }
 \examples{
 local({

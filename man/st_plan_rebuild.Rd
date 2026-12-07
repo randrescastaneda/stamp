@@ -78,6 +78,14 @@ hidden closure dependencies. Valid complete requests can recover absent
 legacy proof, but legacy parent-only inspection is not complete currentness.
 Contradictory committed modern proof blocks rather than silently recovering.
 Serial isolated publication is supported, not SMB or multiwriter guarantees.
+For isolated TEST storage, \code{stamp.execution_input_root} permits inputs from
+separate registered folders under that common root. Use absolute artifact
+paths and exact retained versions. Stamp checks the saved byte checksum,
+metadata and input chain and does not substitute the latest version.
+Set \code{store_file_hash = TRUE} before making legacy fixture saves. Keep all
+referenced input versions; pruning in another alias cannot see these pins.
+\code{stamp.execution_output_alias} can select the existing output alias in
+this mode; it does not allow writes outside that alias.
 }
 \examples{
 local({

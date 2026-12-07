@@ -4,7 +4,15 @@
 \alias{st_load_version}
 \title{Load a specific version of an artifact}
 \usage{
-st_load_version(path, version_id, verbose = TRUE, ..., alias = NULL)
+st_load_version(
+  path,
+  version_id,
+  verbose = TRUE,
+  ...,
+  alias = NULL,
+  snapshot_file_hash = NULL,
+  snapshot_root = NULL
+)
 }
 \arguments{
 \item{path}{Character path to the artifact (same value used with \code{st_save}/\code{st_load}).}
@@ -16,6 +24,13 @@ st_load_version(path, version_id, verbose = TRUE, ..., alias = NULL)
 \item{...}{Additional arguments forwarded to the format's read function (e.g. \code{read} options).}
 
 \item{alias}{Optional stamp alias to target a specific stamp folder.}
+
+\item{snapshot_file_hash}{Optional writer-captured Stamp file checksum
+(16 lowercase hexadecimal characters). \code{NULL} keeps the default loader.}
+
+\item{snapshot_root}{Optional explicit canonical copy root, equal to the
+configured execution input root. Requires \code{snapshot_file_hash} and replaces
+\code{alias} for this read. The reader does not register the root.}
 }
 \value{
 The object produced by the format-specific read handler (typically an R object loaded from disk).
@@ -30,7 +45,7 @@ restoring historical versions of artifacts.
 \details{
 The function will abort if the requested version snapshot does not
 exist or if there is no registered format handler for the artifact's
-format. When available, snapshot sidecar metadata selects the reader
+format. By default, available snapshot sidecar metadata selects the reader
 independently of the current default format. With
 \code{st_opts(verify_on_load = TRUE)}, recorded file and content hashes are
 checked and mismatches warn when \code{verbose = TRUE}. This does not apply
@@ -48,6 +63,17 @@ data.table key descriptor. No key is inferred from live metadata, PKs or
 sorted rows. Invalid or row-order-inconsistent descriptors abort without
 reordering the returned data; legacy snapshots without descriptors retain
 their previous behavior.
+
+Use \code{snapshot_file_hash} only for trusted, unchanged physical copies, with
+\code{options(stamp.execution_input_root = ...)} set to an existing absolute
+enclosing directory. Supply an exact version ID as returned by \code{\link[=st_save]{st_save()}}
+and the file hash captured at save time (for example, the \code{file_hash} from
+\code{\link[=st_read_sidecar]{st_read_sidecar()}} at the original store, when recorded). This read-only
+mode requires a matching artifact checksum before reading any saved
+object, and an in-scope copied sidecar naming \code{rds} or \code{qs2} as the saved
+format. JSON is preferred when present. The checksum covers artifact bytes
+only; it does not authenticate sidecar metadata or establish catalog,
+lineage, or rebuild proof. No other version is tried.
 }
 \examples{
 local({

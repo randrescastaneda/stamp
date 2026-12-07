@@ -133,6 +133,145 @@ m2_rb_pin_chain <- function(store, requests) {
   requests
 }
 
+test_that("scoped separate stores use exact retained pins and reopen proof", {
+  store <- m2_rb_store()
+  root <- withr::local_tempdir()
+  input <- list(root = fs::path(root, "input"), alias = "exact-input")
+  middle <- list(root = fs::path(root, "middle"), alias = "exact-middle")
+  output <- list(root = fs::path(root, "output"), alias = "exact-output")
+  for (item in list(input, middle, output)) {
+    st_init(item$root, alias = item$alias, verbose = FALSE)
+  }
+  local_st_opts(store_file_hash = TRUE)
+  source <- m2_rb_request(input, "source.rds")
+  first <- st_save(2L, source$path, alias = input$alias, verbose = FALSE)
+  second <- st_save(40L, source$path, alias = input$alias, verbose = FALSE)
+  expect_false(identical(first$version_id, second$version_id))
+  pinned <- m2_rb_parent(source, first$version_id)
+  bridge <- m2_rb_request(middle, "bridge.rds", list(pinned))
+  withr::local_options(list(stamp.execution_input_root = NULL))
+  expect_error(m2_rb_plan(list(bridge)), class = "stamp_blocked_request")
+  st_init(root, alias = "default", verbose = FALSE)
+  withr::local_options(list(stamp.execution_input_root = root,
+                            stamp.execution_output_alias = middle$alias))
+  wrong_output <- m2_rb_request(output, "outside.rds", list(pinned))
+  expect_error(m2_rb_plan(list(wrong_output)), class = "stamp_blocked_request")
+  expect_false(fs::dir_exists(wrong_output$path))
+
+  unsigned <- m2_rb_request(input, "unsigned.rds")
+  st_opts(store_file_hash = FALSE)
+  no_hash <- st_save(8L, unsigned$path, alias = input$alias, verbose = FALSE)
+  st_opts(store_file_hash = TRUE)
+  unsigned_bridge <- bridge
+  unsigned_bridge$parents <- list(m2_rb_parent(unsigned, no_hash$version_id))
+  m2_rb_expect_decision(m2_rb_plan(list(unsigned_bridge)), "blocked", "invalid_state")
+
+  pending <- bridge
+  pending$parents[[1L]]["version_id"] <- list(NULL)
+  expect_error(m2_rb_plan(list(pending)), class = "stamp_blocked_request")
+  missing <- bridge
+  missing$parents[[1L]]$version_id <- "not-retained"
+  m2_rb_expect_decision(m2_rb_plan(list(missing)), "blocked", "missing_parent")
+  wrong_root <- fs::path(root, "output")
+  withr::with_options(list(stamp.execution_input_root = wrong_root), {
+    expect_error(m2_rb_plan(list(bridge)), class = "stamp_blocked_request")
+  })
+  unconfined <- m2_rb_request(store, "result.rds", list(pinned))
+  expect_error(m2_rb_plan(list(unconfined)), class = "stamp_blocked_request")
+
+  calls <- 0L
+  build_bridge <- function(path, parents) {
+    calls <<- calls + 1L
+    expect_identical(parents, list(pinned))
+    x <- st_load_version(parents[[1L]]$path, parents[[1L]]$version_id,
+      alias = input$alias, verbose = FALSE)
+    list(x = x + 1L)
+  }
+  plan <- m2_rb_plan(list(bridge))
+  expect_identical(plan$decision, "run")
+  # A separately published newer version after planning is not an input change.
+  third <- st_save(99L, source$path, alias = input$alias, verbose = FALSE)
+  expect_false(identical(first$version_id, third$version_id))
+  before_input <- m2_rb_tree(input$root)
+  built <- st_rebuild(plan, build_bridge)
+  expect_identical(built$status, "built")
+  expect_identical(calls, 1L)
+  expect_identical(st_load_version(bridge$path, built$version_id,
+    alias = middle$alias, verbose = FALSE), 3L)
+  expect_identical(m2_rb_plan(list(bridge))$decision, "skip")
+
+  bridge_pin <- m2_rb_parent(bridge, built$version_id)
+  result <- m2_rb_request(output, "result.rds", list(bridge_pin))
+  options(stamp.execution_output_alias = output$alias)
+  before_middle <- m2_rb_tree(middle$root)
+  final <- st_rebuild(m2_rb_plan(list(result)), function(path, parents) {
+    expect_identical(parents, list(bridge_pin))
+    x <- st_load_version(parents[[1L]]$path, parents[[1L]]$version_id,
+      alias = middle$alias, verbose = FALSE)
+    list(x = x * 2L)
+  })
+  expect_identical(final$status, "built")
+  expect_identical(st_load_version(result$path, final$version_id,
+    alias = output$alias, verbose = FALSE), 6L)
+  info <- st_execution_info(result$path, final$receipt_id, output$alias)
+  expect_identical(info$state, "success")
+  expect_identical(info$receipt$request$parents, list(bridge_pin))
+  expect_identical(m2_rb_tree(input$root), before_input)
+  expect_identical(m2_rb_tree(middle$root), before_middle)
+
+  marker <- fs::path(result$path, "executions", final$receipt_id, "COMMITTED")
+  original <- readLines(marker)
+  writeLines("incorrect checksum", marker)
+  expect_identical(st_execution_info(result$path, final$receipt_id,
+    output$alias)$state, "invalid")
+  writeLines(original, marker)
+  bytes <- fs::path(m2_rb_snapshot(input, source, first$version_id), "artifact")
+  unlink(bytes)
+  expect_identical(st_execution_info(result$path, final$receipt_id,
+    output$alias)$state, "invalid")
+  expect_identical(m2_rb_plan(list(result))$decision, "blocked")
+  expect_identical(st_latest(source$path, alias = input$alias), third$version_id)
+})
+
+test_that("separate input permission does not admit physical path escapes", {
+  m2_rb_store()
+  root <- withr::local_tempdir()
+  outside <- withr::local_tempdir()
+  input <- list(root = fs::path(root, "input"), alias = "confined-input")
+  output <- list(root = fs::path(root, "output"), alias = "confined-output")
+  for (item in list(input, output)) {
+    st_init(item$root, alias = item$alias, verbose = FALSE)
+  }
+  local_st_opts(store_file_hash = TRUE)
+  withr::local_options(list(stamp.execution_input_root = root))
+  source <- m2_rb_request(input, "source.rds")
+  saved <- st_save(7L, source$path, alias = input$alias, verbose = FALSE)
+  result <- m2_rb_request(output, "result.rds",
+    list(m2_rb_parent(source, saved$version_id)))
+  escaped_output <- m2_rb_request(output, "escaped/result.rds", result$parents)
+  skip_if_not(suppressWarnings(file.symlink(as.character(input$root),
+    fs::path(output$root, "escaped"))), "Directory symlinks unavailable")
+  m2_rb_expect_decision(m2_rb_plan(list(escaped_output)), "blocked", "invalid_request")
+  expect_false(file.exists(fs::path(input$root, "result.rds")))
+
+  linked <- list(root = fs::path(root, "linked"), alias = "linked-input")
+  expect_true(file.symlink(outside, linked$root))
+  st_init(linked$root, alias = linked$alias, verbose = FALSE)
+  outside_source <- m2_rb_request(linked, "source.rds")
+  outside_saved <- st_save(9L, outside_source$path, alias = linked$alias,
+    verbose = FALSE)
+  outside_result <- result
+  outside_result$parents <- list(m2_rb_parent(outside_source, outside_saved$version_id))
+  expect_error(m2_rb_plan(list(outside_result)), class = "stamp_blocked_request")
+
+  bytes <- fs::path(m2_rb_snapshot(input, source, saved$version_id), "artifact")
+  escaped_bytes <- fs::path(outside, "artifact")
+  fs::file_move(bytes, escaped_bytes)
+  expect_true(file.symlink(escaped_bytes, bytes))
+  m2_rb_expect_decision(m2_rb_plan(list(result)), "blocked", "invalid_request")
+  expect_false(file.exists(result$path))
+})
+
 test_that("request-aware builders persist explicit NULL and then converge", {
   store <- m2_rb_store()
   request <- m2_rb_request(store, "null.rds")
@@ -901,6 +1040,41 @@ test_that("child builder retains explicit A1 when selected A2 skips", {
     a1$output$version_id)
   expect_identical(m2_rb_records(store, child)[[1L]]$request$parents,
     stamp:::.st_request_normalize(child, store$alias)$parents)
+})
+
+test_that("scoped requests preserve same-alias deferred parents", {
+  store <- m2_rb_store()
+  parent <- m2_rb_request(store)
+  original <- m2_rb_seed(store, parent, list(value = 1L))
+  child <- m2_rb_request(store, "b.rds", list(m2_rb_parent(parent)))
+  withr::local_options(list(stamp.execution_input_root = dirname(store$root),
+                            stamp.execution_output_alias = store$alias))
+  trace <- m2_rb_trace()
+  out <- st_rebuild(m2_rb_plan(list(parent, child)), m2_rb_builder(trace))
+  expect_identical(out$status, c("skipped", "built"))
+  expect_identical(trace$parents[["b.rds"]][[1L]]$version_id,
+                   original$output$version_id)
+})
+
+test_that("a scoped execution only reads catalogs inside the TEST root", {
+  store <- m2_rb_store()
+  outside <- m2_rb_store()
+  inside_request <- m2_rb_request(store)
+  outside_request <- m2_rb_request(outside)
+  m2_rb_seed(store, inside_request, list(value = 1L))
+  m2_rb_seed(outside, outside_request, list(value = 2L))
+  read_qs2 <- .st_read_qs2
+  reads <- character()
+  local_mocked_bindings(.st_read_qs2 = function(path, ...) {
+    reads <<- c(reads, as.character(path))
+    read_qs2(path, ...)
+  })
+  withr::local_options(list(stamp.execution_input_root = store$root))
+  expect_equal(nrow(st_catalog_query(alias = store$alias)), 1L)
+  expect_identical(reads, as.character(.st_catalog_path(store$alias)))
+  expect_error(st_catalog_query(alias = outside$alias),
+               class = "stamp_blocked_request")
+  expect_identical(reads, as.character(.st_catalog_path(store$alias)))
 })
 
 test_that("deferred child may use validated selected skipped output", {

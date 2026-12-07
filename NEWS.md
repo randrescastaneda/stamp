@@ -4,6 +4,9 @@
   Package settings remain available through `st_opts_get()` and `st_opts()`.
 * Help examples use public functions only, and the introductory vignette no
   longer changes the working directory.
+* `st_load_version()` can read an exact RDS or QS2 snapshot from a scoped
+  physical copy when given a previously captured file checksum. This checks
+  the saved artifact bytes without checking the source catalog.
 
 # stamp 0.1.0
 

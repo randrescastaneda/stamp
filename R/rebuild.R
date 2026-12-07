@@ -549,6 +549,14 @@ st_rebuild <- function(plan, rebuild_fun = NULL, dry_run = FALSE) {
 #' legacy proof, but legacy parent-only inspection is not complete currentness.
 #' Contradictory committed modern proof blocks rather than silently recovering.
 #' Serial isolated publication is supported, not SMB or multiwriter guarantees.
+#' For isolated TEST storage, `stamp.execution_input_root` permits inputs from
+#' separate registered folders under that common root. Use absolute artifact
+#' paths and exact retained versions. Stamp checks the saved byte checksum,
+#' metadata and input chain and does not substitute the latest version.
+#' Set `store_file_hash = TRUE` before making legacy fixture saves. Keep all
+#' referenced input versions; pruning in another alias cannot see these pins.
+#' `stamp.execution_output_alias` can select the existing output alias in
+#' this mode; it does not allow writes outside that alias.
 #' @return data.frame with columns:
 #'   level, path, reason, latest_version_before
 #'   With requests, adds request (list-column), decision (run, skip, blocked),
@@ -785,8 +793,10 @@ st_plan_rebuild <- function(
     }
     norm <- .st_normalize_user_path(
       request$path,
+      alias = .st_rebuild_output_alias(),
       must_exist = FALSE,
-      verbose = FALSE
+      verbose = FALSE,
+      auto_switch = is.null(.st_rebuild_output_alias())
     )
     .st_execution_path(request$path, norm$alias)
   })
@@ -807,7 +817,7 @@ st_plan_rebuild <- function(
         if (!is.list(parent) || !.st_proof_string(parent$path)) {
           return(NULL)
         }
-        .st_execution_path(parent$path, norms[[i]]$alias)$logical_path
+        .st_execution_parent_path(parent, norms[[i]]$alias)$logical_path
       }),
       use.names = FALSE
     ))
@@ -832,6 +842,15 @@ st_plan_rebuild <- function(
   return(list(norms = norms, paths = paths, parents = parents, order = ordered))
 }
 
+.st_rebuild_output_alias <- function() {
+  if (is.null(getOption("stamp.execution_input_root"))) return(NULL)
+  alias <- getOption("stamp.execution_output_alias")
+  if (!is.null(alias) && !.st_proof_string(alias)) {
+    .st_request_abort("invalid_request", "Invalid execution output alias.")
+  }
+  return(alias)
+}
+
 .st_plan_requests <- function(targets, depth, include_targets, requests) {
   stopifnot(
     is.character(targets),
@@ -848,7 +867,9 @@ st_plan_rebuild <- function(
   targets <- unique(vapply(
     targets,
     function(path) {
-      norm <- .st_normalize_user_path(path, must_exist = FALSE, verbose = FALSE)
+      output_alias <- .st_rebuild_output_alias()
+      norm <- .st_normalize_user_path(path, alias = output_alias,
+        must_exist = FALSE, verbose = FALSE, auto_switch = is.null(output_alias))
       .st_execution_path(path, norm$alias)$logical_path
     },
     character(1L)
@@ -899,18 +920,21 @@ st_plan_rebuild <- function(
   parent_versions <- list()
   for (i in selected) {
     request <- requests[[i]]
+    alias <- graph$norms[[i]]$alias
     failed <- FALSE
     pending <- character()
+    local_parents <- character()
     if (is.list(request$parents)) {
       for (j in seq_along(request$parents)) {
         parent <- request$parents[[j]]
         if (!is.list(parent) || !.st_proof_string(parent$path)) {
           next
         }
-        path <- .st_execution_path(
-          parent$path,
-          graph$norms[[i]]$alias
-        )$logical_path
+        parent_norm <- .st_execution_parent_path(parent, alias)
+        # External inputs are always exact pins, not pending recipe outputs.
+        if (!is.null(parent_norm$input_root)) next
+        path <- parent_norm$logical_path
+        local_parents <- c(local_parents, path)
         index <- match(path, graph$paths)
         if (!is.na(index) && index %in% selected) {
           prior <- decisions[[index]]
@@ -926,7 +950,7 @@ st_plan_rebuild <- function(
         }
       }
     }
-    decision <- .st_execution_decide(request, graph$norms[[i]]$alias, pending)
+    decision <- .st_execution_decide(request, alias, pending)
     if (
       failed &&
         !decision$reason %in%
@@ -953,9 +977,11 @@ st_plan_rebuild <- function(
     )
     row$request <- I(list(decision$request))
     out <- rbind(out, row)
-    for (path in graph$parents[[i]]) {
+    if (!is.null(getOption("stamp.execution_input_root")) &&
+        identical(decision$reason, "invalid_request")) next
+    for (path in unique(local_parents)) {
       parent_versions[[path]] <- tryCatch(
-        st_latest(path, alias = graph$norms[[i]]$alias),
+        st_latest(path, alias = alias),
         error = function(e) NA_character_
       )
     }
@@ -1016,7 +1042,9 @@ st_plan_rebuild <- function(
         if (!is.list(parent) || !.st_proof_string(parent$path)) {
           next
         }
-        path <- .st_execution_path(parent$path, alias)$logical_path
+        parent_norm <- .st_execution_parent_path(parent, alias)
+        if (!is.null(parent_norm$input_root)) next
+        path <- parent_norm$logical_path
         index <- match(path, graph$paths)
         if (!is.na(index)) {
           if (out$status[[index]] %in% c("built", "unchanged", "skipped")) {
