@@ -809,9 +809,34 @@ st_lineage <- function(path, depth = 1L, alias = NULL) {
 
   # parents snapshot
   .st_version_write_parents(staged, parents)
-  fs::file_move(staged, vdir)
+  .st_move_with_retry(staged, vdir)
 
   invisible(vdir)
+}
+
+# Move `from` to `to`, trying again after a short pause when the move fails.
+# A network share can refuse to rename a folder for a moment after files were
+# written into it. The last failure is raised when no attempt succeeds.
+#' @keywords internal
+.st_move_with_retry <- function(from, to, attempts = 5L, wait_seconds = 0.5) {
+  for (attempt in seq_len(attempts)) {
+    failure <- tryCatch(
+      {
+        fs::file_move(from, to)
+        NULL
+      },
+      error = function(cnd) cnd
+    )
+
+    if (is.null(failure)) {
+      return(invisible(to))
+    }
+    if (attempt < attempts) {
+      Sys.sleep(wait_seconds)
+    }
+  }
+
+  stop(failure)
 }
 
 
