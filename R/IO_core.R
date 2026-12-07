@@ -1520,7 +1520,34 @@ st_should_save <- function(path, x = NULL, code = NULL, alias = NULL,
   eval_env <- parent.frame()
   if (requireNamespace("filelock", quietly = TRUE)) {
     dir.create(dirname(lockfile), recursive = TRUE, showWarnings = FALSE)
-    lock <- filelock::lock(lockfile, timeout = 5000) # 5s
+
+    # Some file systems cannot lock files at all (for example a network
+    # share mounted on macOS). The lock is best effort, so run unlocked
+    # there, as when filelock is not installed. Any other failure stops.
+    lock_supported <- TRUE
+    lock <- tryCatch(
+      filelock::lock(lockfile, timeout = 5000), # 5s
+      error = function(cnd) {
+        if (!.st_lock_is_unsupported(cnd)) {
+          stop(cnd)
+        }
+        lock_supported <<- FALSE
+        NULL
+      }
+    )
+
+    if (!lock_supported) {
+      cli::cli_warn(
+        c(
+          "File locking is not supported where {.file {path}} is stored.",
+          "i" = "Saving without a lock. Use one writer at a time."
+        ),
+        .frequency    = "once",
+        .frequency_id = "stamp_lock_unsupported"
+      )
+      return(eval(substitute(expr), envir = eval_env))
+    }
+
     if (is.null(lock)) {
       cli::cli_abort("Could not acquire lock for {.file {path}} (timeout).")
     }
@@ -1529,4 +1556,11 @@ st_should_save <- function(path, x = NULL, code = NULL, alias = NULL,
   } else {
     eval(substitute(expr), envir = eval_env) # advisory fallback
   }
+}
+
+# TRUE when a lock failed because the file system has no file locking,
+# not because another process holds the lock.
+#' @keywords internal
+.st_lock_is_unsupported <- function(cnd) {
+  grepl("not supported", conditionMessage(cnd), ignore.case = TRUE)
 }
