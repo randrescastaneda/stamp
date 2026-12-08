@@ -10,17 +10,142 @@
 #' @keywords internal
 .st_norm_path <- function(p) as.character(fs::path_abs(p))
 
+#' Location of an artifact inside its alias root (internal)
+#'
+#' The path of an artifact relative to the root of its alias. Unlike the
+#' absolute path, it does not change with the machine, the drive letter or
+#' the mount name through which a shared store is reached.
+#'
+#' @param path Character path to the artifact (absolute logical path).
+#' @param alias Optional alias whose root is the reference.
+#' @return Character scalar relative path, or `NA_character_` when `path` is
+#'   not inside the alias root.
+#' @keywords internal
+.st_artifact_rel_path <- function(path, alias = NULL) {
+  root <- .st_normalize_path(.st_root_dir(alias = alias))
+  root_slash <- paste0(sub("/+$", "", root), "/")
+  absolute <- .st_normalize_path(.st_norm_path(path))
+
+  if (!startsWith(absolute, root_slash)) {
+    return(NA_character_)
+  }
+
+  return(substring(absolute, nchar(root_slash) + 1L))
+}
+
+#' Artifact identifier recorded by an earlier stamp (internal)
+#'
+#' Earlier versions of stamp derived the identifier from the absolute path,
+#' so the same artifact got another identifier on another machine or under
+#' another mount name. This finds such a row for the artifact at `rel_path`:
+#' a row saved from this same address, or a row whose recorded path ends in
+#' `rel_path` and whose latest version folder exists at this location.
+#'
+#' @param artifacts The `artifacts` table of the alias catalog.
+#' @param path Character absolute logical path of the artifact.
+#' @param rel_path Character path of the artifact relative to the alias root.
+#' @param alias Optional alias of the catalog.
+#' @return Character scalar identifier, or `NA_character_` when no earlier
+#'   row belongs to this artifact.
+#' @keywords internal
+.st_artifact_id_legacy <- function(artifacts, path, rel_path, alias = NULL) {
+  # Windows records paths in lower case and may use backslashes.
+  recorded <- tolower(gsub(
+    "\\",
+    "/",
+    as.character(artifacts$path),
+    fixed = TRUE
+  ))
+
+  # Saved from this same address.
+  own <- tolower(.st_normalize_path(.st_norm_path(path)))
+  same_address <- which(recorded == own)
+  if (length(same_address)) {
+    return(as.character(artifacts$artifact_id[[max(same_address)]]))
+  }
+
+  # Saved through another address. A recorded path that only ends like this
+  # one could be another artifact (`sub/a.qs2` against `a.qs2`), so the row
+  # counts only when its latest version is stored at this location.
+  same_ending <- which(endsWith(recorded, paste0("/", tolower(rel_path))))
+  for (i in rev(same_ending)) {
+    version_dir <- .st_version_dir(
+      rel_path,
+      as.character(artifacts$latest_version_id[[i]]),
+      alias = alias
+    )
+    if (fs::dir_exists(version_dir)) {
+      return(as.character(artifacts$artifact_id[[i]]))
+    }
+  }
+
+  return(NA_character_)
+}
+
 #' Compute artifact identifier (internal)
 #'
-#' Derive an artifact identifier from `path` using a stable SipHash
-#' of the normalized path. This identifier is used to group versions
-#' belonging to the same logical artifact.
+#' The identifier groups the versions of one artifact in the alias catalog.
+#' It is a stable SipHash of the artifact's location inside the alias root
+#' (its relative path, in lower case), so every machine that reaches the same
+#' store computes the same identifier, whatever the drive letter or mount
+#' name. Lower case is used because Windows paths are not case sensitive.
 #'
-#' @param path Character path to the artifact.
+#' An artifact that an earlier stamp recorded under an identifier derived
+#' from its absolute path keeps that identifier: the catalog row is found by
+#' [.st_artifact_id_legacy()] and nothing is rewritten. A path outside the
+#' alias root has no location in it and keeps the absolute-path identifier.
+#'
+#' @param path Character path to the artifact (absolute logical path).
+#' @param alias Optional alias whose catalog holds the artifact.
+#' @param catalog Optional catalog of `alias`, when the caller has already
+#'   read it.
 #' @return Character scalar identifier.
 #' @keywords internal
-.st_artifact_id <- function(path) {
-  secretbase::siphash13(.st_norm_path(path))
+.st_artifact_id <- function(path, alias = NULL, catalog = NULL) {
+  rel_path <- .st_artifact_rel_path(path, alias = alias)
+  if (is.na(rel_path)) {
+    return(secretbase::siphash13(.st_norm_path(path)))
+  }
+
+  portable_id <- secretbase::siphash13(tolower(rel_path))
+
+  if (is.null(catalog)) {
+    catalog <- .st_catalog_read(alias = alias)
+  }
+  artifacts <- catalog$artifacts
+  if (NROW(artifacts) == 0L || portable_id %in% artifacts$artifact_id) {
+    return(portable_id)
+  }
+
+  legacy_id <- .st_artifact_id_legacy(artifacts, path, rel_path, alias = alias)
+  if (is.na(legacy_id)) {
+    return(portable_id)
+  }
+
+  return(legacy_id)
+}
+
+#' Does a recorded path point at this artifact? (internal)
+#'
+#' A path recorded by another machine, or under another mount name, differs
+#' from the local absolute path but ends in the same location inside the
+#' alias root.
+#'
+#' @param recorded Character scalar path as recorded in a catalog or sidecar.
+#' @param norm Normalized path list with `logical_path` and `rel_path`.
+#' @return Logical scalar.
+#' @keywords internal
+.st_same_artifact_location <- function(recorded, norm) {
+  if (!is.character(recorded) || length(recorded) != 1L || is.na(recorded)) {
+    return(FALSE)
+  }
+  if (identical(recorded, norm$logical_path)) {
+    return(TRUE)
+  }
+
+  recorded <- tolower(gsub("\\", "/", recorded, fixed = TRUE))
+
+  return(endsWith(recorded, paste0("/", tolower(norm$rel_path))))
 }
 
 # Root/state helpers -----------------------------------------------------------
@@ -238,8 +363,8 @@ st_versions <- function(path, alias = NULL) {
   logical_path <- norm$logical_path
   versioning_alias <- norm$alias
 
-  aid <- .st_artifact_id(logical_path)
   cat <- .st_catalog_read(alias = versioning_alias)
+  aid <- .st_artifact_id(logical_path, alias = versioning_alias, catalog = cat)
   ver <- cat$versions
 
   required_cols <- c(
@@ -908,22 +1033,25 @@ st_lineage <- function(path, depth = 1L, alias = NULL) {
   parents = NULL,
   commit_files = NULL
 ) {
-  aid <- .st_artifact_id(artifact_path)
-  vid <- secretbase::siphash13(
-    paste(
-      aid,
-      content_hash %||% "",
-      code_hash %||% "",
-      created_at %||% "",
-      sep = "|"
-    )
-  )
-
   catalog_path <- .st_catalog_path(alias = alias)
   lock_path <- fs::path(fs::path_dir(catalog_path), "catalog.lock")
+  vid <- NULL
 
   .st_with_lock(lock_path, {
     cat <- .st_catalog_read(alias = alias)
+
+    # The identifier depends on what the catalog already records for this
+    # artifact, so it is resolved under the lock, on the catalog just read.
+    aid <- .st_artifact_id(artifact_path, alias = alias, catalog = cat)
+    vid <- secretbase::siphash13(
+      paste(
+        aid,
+        content_hash %||% "",
+        code_hash %||% "",
+        created_at %||% "",
+        sep = "|"
+      )
+    )
 
     # Equal-content semantic versions may share the clock's timestamp.
     base_vid <- vid
@@ -963,9 +1091,10 @@ st_lineage <- function(path, depth = 1L, alias = NULL) {
       parents <- .st_parents_normalize(parents)
       if (length(parents)) {
         rows <- lapply(parents, function(p) {
-          # For each parent, compute its artifact_id the same way we do for the child
-          # Both artifact_ids are computed from the logical (absolute) path
-          parent_aid <- .st_artifact_id(p$path)
+          # For each parent, compute its artifact_id the same way we do for
+          # the child. A parent outside this alias root keeps the
+          # absolute-path identifier.
+          parent_aid <- .st_artifact_id(p$path, alias = alias, catalog = cat)
 
           data.table(
             parent_artifact_id = parent_aid,
@@ -1145,7 +1274,7 @@ st_lineage <- function(path, depth = 1L, alias = NULL) {
   index_resolves <- all(cat$parents_index$parent_artifact_id %in%
                           cat$artifacts$artifact_id)
   if (NROW(cat$parents_index) > 0L && index_resolves) {
-    pai <- .st_artifact_id(path)
+    pai <- .st_artifact_id(path, alias = alias, catalog = cat)
     idx <- if (!is.null(version_id) && nzchar(version_id)) {
       cat$parents_index[
         parent_artifact_id == pai &

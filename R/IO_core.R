@@ -831,7 +831,7 @@ st_info <- function(path, alias = NULL) {
 
   sc <- st_read_sidecar(rel_path, alias = versioning_alias)
   cat <- .st_catalog_read(alias = versioning_alias)
-  aid <- .st_artifact_id(logical_path)
+  aid <- .st_artifact_id(logical_path, alias = versioning_alias, catalog = cat)
 
   latest <- st_latest(logical_path, alias = versioning_alias)
   artrow <- cat$artifacts[artifact_id == aid]

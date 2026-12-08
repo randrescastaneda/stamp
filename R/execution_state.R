@@ -343,13 +343,14 @@
     return(.context$pins[[key]])
   }
   catalog <- .st_catalog_read(alias = norm$alias)
-  aid <- .st_artifact_id(norm$logical_path)
+  aid <- .st_artifact_id(norm$logical_path, alias = norm$alias,
+    catalog = catalog)
   requested_id <- version_id
   art <- catalog$artifacts[catalog$artifacts$artifact_id == aid]
   row <- catalog$versions[catalog$versions$artifact_id == aid &
     catalog$versions$version_id == requested_id]
   if (nrow(art) != 1L || nrow(row) != 1L ||
-      !identical(as.character(art$path[[1L]]), norm$logical_path)) {
+      !.st_same_artifact_location(as.character(art$path[[1L]]), norm)) {
     rlang::abort("Snapshot catalog binding is missing or contradictory.")
   }
   vdir <- .st_version_dir(norm$rel_path, version_id, norm$alias)
@@ -364,7 +365,7 @@
   }
   meta <- st_read_sidecar(norm$rel_path, alias = norm$alias,
     version_id = version_id)
-  if (!is.list(meta) || !identical(meta$path, norm$logical_path) ||
+  if (!is.list(meta) || !.st_same_artifact_location(meta$path, norm) ||
       !.st_proof_string(meta$format) ||
       !rlang::env_has(.st_formats_env, meta$format) ||
       (identical(as.character(art$latest_version_id[[1L]]), version_id) &&
