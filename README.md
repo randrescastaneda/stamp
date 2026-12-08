@@ -1,7 +1,7 @@
 
 <!-- README.md is generated from README.Rmd. Please edit that file -->
 
-# stamp
+# stamp <img src="man/figures/logo.png" align="right" alt="" width="112" />
 
 <!-- badges: start -->
 
@@ -14,7 +14,7 @@ pruning policies.
 
 ## Installation
 
-After the first CRAN release, install stamp with:
+Install the released version from [CRAN](https://cran.r-project.org/package=stamp):
 
 ``` r
 install.packages("stamp")
