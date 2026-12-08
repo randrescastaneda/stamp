@@ -80,6 +80,7 @@ main pre {
   border-radius: .7rem;
 }
 
+.container.template-home { max-width: 72rem; }
 .template-home > .row > main { width: 100%; }
 .template-home > .row > aside { display: none; }
 .template-home .logo { display: none; }
@@ -91,7 +92,7 @@ main pre {
   gap: clamp(1.5rem, 4vw, 4.5rem);
   min-height: 30rem;
   margin: 1rem 0 0;
-  padding: clamp(1.5rem, 5vw, 5rem);
+  padding: clamp(1.5rem, 4.2vw, 4rem);
   border: 1px solid #284f40;
   border-radius: 1.35rem;
   background:
@@ -118,10 +119,10 @@ main pre {
 }
 
 .stamp-hero h1 {
-  max-width: 11ch;
+  max-width: 12ch;
   margin: 0;
   color: inherit;
-  font-size: clamp(2.65rem, 5.8vw, 5.35rem);
+  font-size: clamp(2.65rem, 5.2vw, 4.85rem);
   font-weight: 750;
   letter-spacing: -.065em;
   line-height: .99;
@@ -181,10 +182,8 @@ main pre {
 .stamp-button:focus-visible { outline-color: #f5d390; }
 
 .stamp-hero-art {
-  position: relative;
   display: grid;
-  align-content: end;
-  aspect-ratio: 1.04;
+  gap: .65rem;
   margin: 0;
   padding: 1.05rem;
   border: 1px solid #81aa91;
@@ -197,18 +196,14 @@ main pre {
 }
 
 .stamp-hero-art img {
-  position: absolute;
-  top: 7%;
-  left: 50%;
-  width: 64%;
-  height: 64%;
-  object-fit: contain;
-  transform: translateX(-50%);
+  display: block;
+  width: min(72%, 15rem);
+  height: auto;
+  margin: 0 auto;
   filter: drop-shadow(0 .7rem .7rem #102b2255);
 }
 
-.stamp-hero-art figcaption, .stamp-art-row {
-  position: relative;
+.stamp-art-row {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -216,20 +211,21 @@ main pre {
   gap: .1rem .65rem;
   padding: .32rem .65rem;
   border: 1px solid #537c66;
+  border-top: 0;
   background: #183d2f;
   color: #cce0d1;
   font-size: .8rem;
 }
 
-.stamp-hero-art figcaption {
+.stamp-art-row:first-child {
   background: #e1ebda;
   border-color: #e1ebda;
+  border-top: 1px solid #e1ebda;
   border-radius: .4rem .4rem 0 0;
   color: #244234;
   font-weight: 700;
 }
 
-.stamp-art-row { border-top: 0; }
 .stamp-art-row:last-child { border-radius: 0 0 .4rem .4rem; }
 .stamp-hero-art code { padding: 0; background: transparent; color: inherit; }
 
@@ -341,6 +337,5 @@ footer, .template-footer { border-color: var(--stamp-line); }
 }
 
 @media (max-width: 359.98px) {
-  .stamp-hero-art { aspect-ratio: auto; padding-top: 9rem; }
   .stamp-hero h1 { font-size: 2.35rem; }
 }

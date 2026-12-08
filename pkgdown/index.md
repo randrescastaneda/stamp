@@ -15,12 +15,16 @@ Save R objects to disk, keep their version history, and trace the inputs behind 
 
 :::
 
+```{=html}
 <figure class="stamp-hero-art">
-  <figcaption><code>analysis.rds</code><span>Artifact</span></figcaption>
   <img src="logo.png" width="256" height="256" alt="stamp" fetchpriority="high">
-  <div class="stamp-art-row"><code>stmeta/sidecar.json</code><span>Sidecar metadata</span></div>
-  <div class="stamp-art-row"><code>versions/</code><span>Version history</span></div>
+  <figcaption>
+    <div class="stamp-art-row"><code>analysis.rds</code><span>Artifact</span></div>
+    <div class="stamp-art-row"><code>stmeta/sidecar.json</code><span>Sidecar metadata</span></div>
+    <div class="stamp-art-row"><code>versions/</code><span>Version history</span></div>
+  </figcaption>
 </figure>
+```
 
 ::::
 
