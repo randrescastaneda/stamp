@@ -4,17 +4,30 @@
 \alias{.st_artifact_id}
 \title{Compute artifact identifier (internal)}
 \usage{
-.st_artifact_id(path)
+.st_artifact_id(path, alias = NULL, catalog = NULL)
 }
 \arguments{
-\item{path}{Character path to the artifact.}
+\item{path}{Character path to the artifact (absolute logical path).}
+
+\item{alias}{Optional alias whose catalog holds the artifact.}
+
+\item{catalog}{Optional catalog of \code{alias}, when the caller has already
+read it.}
 }
 \value{
 Character scalar identifier.
 }
 \description{
-Derive an artifact identifier from \code{path} using a stable SipHash
-of the normalized path. This identifier is used to group versions
-belonging to the same logical artifact.
+The identifier groups the versions of one artifact in the alias catalog.
+It is a stable SipHash of the artifact's location inside the alias root
+(its relative path, in lower case), so every machine that reaches the same
+store computes the same identifier, whatever the drive letter or mount
+name. Lower case is used because Windows paths are not case sensitive.
+}
+\details{
+An artifact that an earlier stamp recorded under an identifier derived
+from its absolute path keeps that identifier: the catalog row is found by
+\code{\link[=.st_artifact_id_legacy]{.st_artifact_id_legacy()}} and nothing is rewritten. A path outside the
+alias root has no location in it and keeps the absolute-path identifier.
 }
 \keyword{internal}

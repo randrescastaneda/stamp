@@ -36,14 +36,14 @@ test_that("catalog upsert append and record maintain exact identity and edges", 
   vid <- stamp:::.st_catalog_record_version(p, "rds", 3, "hash", "code",
     "2026-01-01Z", "none", alias = "av",
     parents = list(path = parent, version_id = "pv"))
-  aid <- stamp:::.st_artifact_id(p)
+  aid <- stamp:::.st_artifact_id(p, alias = "av")
   expect_identical(vid, secretbase::siphash13(
     paste(aid, "hash", "code", "2026-01-01Z", sep = "|")))
   written <- stamp:::.st_catalog_read("av")
   expect_identical(written$artifacts$artifact_id, aid)
   expect_identical(written$versions$version_id, vid)
   expect_identical(written$parents_index$parent_artifact_id,
-                   stamp:::.st_artifact_id(parent))
+                   stamp:::.st_artifact_id(parent, alias = "av"))
   expect_identical(written$parents_index$parent_version_id, "pv")
   expect_identical(written$parents_index$child_version_id, vid)
   expect_identical(stamp:::.st_artifact_path_from_id(aid, written), p)
@@ -57,7 +57,7 @@ test_that("version ordering handles ties missing timestamps and stale pointers",
   st_init(td, alias = "av", verbose = FALSE)
   p <- as.character(fs::path(td, "item.rds"))
   aid <- stamp:::.st_artifact_id(stamp:::.st_normalize_user_path(
-    p, alias = "av", must_exist = FALSE)$logical_path)
+    p, alias = "av", must_exist = FALSE)$logical_path, alias = "av")
   cat <- stamp:::.st_catalog_empty()
   for (vid in c("a", "z", "bad")) {
     cat <- stamp:::.st_catalog_append_version(cat, list(
@@ -316,9 +316,10 @@ test_that("children traversal terminates on cyclic indexed graphs", {
   # Hand-built graph fixture, not a save-order-dependent impossible cycle.
   cat <- stamp:::.st_catalog_read("av")
   cat$parents_index <- data.table::rbindlist(list(cat$parents_index,
-    data.table::data.table(parent_artifact_id = stamp:::.st_artifact_id(p[[2]]),
+    data.table::data.table(
+      parent_artifact_id = stamp:::.st_artifact_id(p[[2]], alias = "av"),
       parent_version_id = b$version_id,
-      child_artifact_id = stamp:::.st_artifact_id(p[[1]]),
+      child_artifact_id = stamp:::.st_artifact_id(p[[1]], alias = "av"),
       child_version_id = a$version_id)))
   stamp:::.st_catalog_write(cat, "av")
   result <- st_children(p[[1]], version_id = a$version_id, depth = Inf,
@@ -391,7 +392,12 @@ test_that("version path and compact ID helpers retain their existing contracts",
   expect_equal(legacy, fs::path(st_alias_get("av")$stamp_path, "versions"))
   expect_identical(stamp:::.st_norm_path("item.rds"),
                    as.character(fs::path_abs("item.rds")))
-  expect_identical(stamp:::.st_artifact_id("item.rds"),
+  # Inside the alias root the identifier comes from the location in the root,
+  # in lower case; outside it, from the absolute path as before.
+  expect_identical(
+    stamp:::.st_artifact_id(fs::path(td, "Sub", "Item.rds"), alias = "av"),
+    secretbase::siphash13("sub/item.rds"))
+  expect_identical(stamp:::.st_artifact_id("item.rds", alias = "av"),
                    secretbase::siphash13(as.character(fs::path_abs("item.rds"))))
   expect_identical(stamp:::.st_version_id("2026-01-02T03:04:05.123Z",
     "abcdef1234", "code"), "20260102T030405123Z-abcdef12")
