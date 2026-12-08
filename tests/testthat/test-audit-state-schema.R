@@ -202,6 +202,10 @@ test_that("deferred st_path S3 printing preserves the path object", {
 })
 
 test_that("loading and unloading preserve user options and working directory", {
+  # The coverage tool adds its own options when the instrumented package is
+  # loaded, so the "options are unchanged" check cannot pass under it. The
+  # test still runs in every R CMD check job.
+  skip_on_covr()
   local_stamp_state()
   td <- withr::local_tempdir()
   script <- fs::path(td, "lifecycle.R")
