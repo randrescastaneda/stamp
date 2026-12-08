@@ -28,6 +28,7 @@ Save R objects to disk, keep their version history, and trace the inputs behind 
 
 ## Work with artifacts {#core-functions}
 
+```{=html}
 <div class="stamp-feature-grid">
   <a class="stamp-feature" href="articles/setup-and-basics.html">
     <span class="stamp-feature-icon"><i class="fa-solid fa-box-archive" aria-hidden="true"></i></span>
@@ -48,6 +49,7 @@ Save R objects to disk, keep their version history, and trace the inputs behind 
     <span class="stamp-feature-link">Lineage and rebuilds</span>
   </a>
 </div>
+```
 
 :::
 
