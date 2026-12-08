@@ -81,7 +81,7 @@ main pre {
 }
 
 .container.template-home { max-width: 72rem; }
-.template-home > .row > main { width: 100%; }
+.template-home #main { width: 100%; max-width: none; }
 .template-home > .row > aside { display: none; }
 .template-home .logo { display: none; }
 
