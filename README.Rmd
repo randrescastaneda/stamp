@@ -13,7 +13,7 @@ knitr::opts_chunk$set(
 )
 ```
 
-# stamp
+# stamp <img src="man/figures/logo.png" align="right" alt="" width="112" />
 
 <!-- badges: start -->
 [![Codecov test coverage](https://codecov.io/gh/randrescastaneda/stamp/branch/master/graph/badge.svg)](https://app.codecov.io/gh/randrescastaneda/stamp?branch=master)
@@ -25,7 +25,7 @@ policies.
 
 ## Installation
 
-After the first CRAN release, install stamp with:
+Install the released version from [CRAN](https://cran.r-project.org/package=stamp):
 
 ``` r
 install.packages("stamp")
