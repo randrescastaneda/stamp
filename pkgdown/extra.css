@@ -87,30 +87,26 @@ main pre {
 
 .stamp-hero {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, min(34%, 21rem));
   align-items: center;
-  gap: clamp(1.5rem, 4vw, 4.5rem);
-  min-height: 30rem;
+  gap: clamp(1.25rem, 3vw, 2.75rem);
   margin: 1rem 0 0;
-  padding: clamp(1.5rem, 4.2vw, 4rem);
+  padding: clamp(1.25rem, 2.8vw, 2.25rem);
   border: 1px solid #284f40;
   border-radius: 1.35rem;
-  background:
-    radial-gradient(ellipse at 88% 8%, #377b59 0%, transparent 48%),
-    linear-gradient(120deg, #112f26, #173b2e 65%, #214b37);
+  background: #183e31;
   color: #f3f8ed;
-  overflow: hidden;
 }
 
 .stamp-hero .page-header {
   min-height: 0;
   padding: 0;
-  margin: 0 0 1.2rem;
+  margin: 0 0 .85rem;
   border: 0;
 }
 
 .stamp-eyebrow {
-  margin-bottom: 1rem;
+  margin-bottom: .7rem;
   color: #b6ddc2;
   font-size: .8rem;
   font-weight: 700;
@@ -119,21 +115,20 @@ main pre {
 }
 
 .stamp-hero h1 {
-  max-width: 12ch;
   margin: 0;
   color: inherit;
-  font-size: clamp(2.65rem, 5.2vw, 4.85rem);
+  font-size: clamp(2.1rem, 3.75vw, 3.25rem);
   font-weight: 750;
-  letter-spacing: -.065em;
-  line-height: .99;
+  letter-spacing: -.05em;
+  line-height: 1.04;
   text-wrap: balance;
 }
 
 .stamp-hero h1 .anchor { display: none; }
 
 .stamp-hero-copy .level1 > p {
-  max-width: 35ch;
-  margin-bottom: 1.6rem;
+  max-width: 50ch;
+  margin-bottom: 1rem;
   color: #d8e9dc;
   font-size: clamp(1rem, 1.7vw, 1.18rem);
   line-height: 1.55;
@@ -185,22 +180,18 @@ main pre {
   display: grid;
   gap: .65rem;
   margin: 0;
-  padding: 1.05rem;
-  border: 1px solid #81aa91;
-  border-radius: 1rem;
-  background:
-    repeating-linear-gradient(90deg, transparent 0 23px, #a3c5af24 23px 24px),
-    repeating-linear-gradient(0deg, transparent 0 23px, #a3c5af24 23px 24px),
-    #234b3a;
-  box-shadow: 0 15px 46px #0a211e55;
+  padding: .8rem;
+  border: 1px solid #648571;
+  border-radius: .75rem;
+  background: #254c3b;
 }
 
 .stamp-hero-art img {
   display: block;
-  width: min(72%, 15rem);
+  width: min(58%, 8.75rem);
   height: auto;
   margin: 0 auto;
-  filter: drop-shadow(0 .7rem .7rem #102b2255);
+  border-radius: .28rem;
 }
 
 .stamp-art-row {
@@ -230,6 +221,7 @@ main pre {
 .stamp-hero-art code { padding: 0; background: transparent; color: inherit; }
 
 .stamp-section { margin-top: clamp(2.4rem, 5vw, 4.4rem); }
+.stamp-hero + .stamp-section { margin-top: clamp(1.75rem, 3.3vw, 2.75rem); }
 .stamp-section h2 {
   margin: 0 0 1rem;
   font-size: clamp(1.55rem, 3vw, 2.25rem);
@@ -330,12 +322,12 @@ footer, .template-footer { border-color: var(--stamp-line); }
 }
 
 @media (max-width: 767.98px) {
-  .stamp-hero { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+  .stamp-hero { grid-template-columns: minmax(0, 1fr); }
   .stamp-hero-art { width: min(100%, 23rem); }
   .stamp-feature-grid, .stamp-start, .stamp-bottom { grid-template-columns: minmax(0, 1fr); }
   .stamp-bottom { gap: 1.6rem; }
 }
 
 @media (max-width: 359.98px) {
-  .stamp-hero h1 { font-size: 2.35rem; }
+  .stamp-hero h1 { font-size: 1.9rem; }
 }
