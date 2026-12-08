@@ -1,3 +1,5 @@
+# stamp (development version)
+
 # stamp 0.1.1
 
 * Loading stamp no longer adds global R options or changes the user's CLI theme.
