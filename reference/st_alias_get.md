@@ -24,12 +24,12 @@ is not registered.
 ``` r
 st_alias_get()
 #> $root
-#> /tmp/RtmpZmTDOA/stamp-add-pk-1c817b2a455
+#> /tmp/RtmpeAZs6Q/stamp-add-pk-1c312a5f34ce
 #> 
 #> $state_dir
 #> [1] ".stamp"
 #> 
 #> $stamp_path
-#> /tmp/RtmpZmTDOA/stamp-add-pk-1c817b2a455/.stamp
+#> /tmp/RtmpeAZs6Q/stamp-add-pk-1c312a5f34ce/.stamp
 #> 
 ```

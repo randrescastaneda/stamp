@@ -39,22 +39,22 @@ alias_b <- basename(root_b)
 # Note: st_init() creates the folder if missing
 st_init(root_a, alias = alias_a)
 #> ✔ stamp initialized
-#>   alias: projA-22973b27b072
-#>   root: /tmp/RtmpwNq97Z/projA-22973b27b072
-#>   state: /tmp/RtmpwNq97Z/projA-22973b27b072/.stamp
+#>   alias: projA-22467ff1e067
+#>   root: /tmp/RtmpJuhsSH/projA-22467ff1e067
+#>   state: /tmp/RtmpJuhsSH/projA-22467ff1e067/.stamp
 st_init(root_b, alias = alias_b)
 #> ✔ stamp initialized
-#>   alias: projB-22973ea82d85
-#>   root: /tmp/RtmpwNq97Z/projB-22973ea82d85
-#>   state: /tmp/RtmpwNq97Z/projB-22973ea82d85/.stamp
+#>   alias: projB-22467ac1d8f1
+#>   root: /tmp/RtmpJuhsSH/projB-22467ac1d8f1
+#>   state: /tmp/RtmpJuhsSH/projB-22467ac1d8f1/.stamp
 
 # Inspect what was created
 fs::dir_tree(fs::path(root_a, ".stamp"), recurse = TRUE, all = TRUE)
-#> /tmp/RtmpwNq97Z/projA-22973b27b072/.stamp
+#> /tmp/RtmpJuhsSH/projA-22467ff1e067/.stamp
 #> ├── logs
 #> └── temp
 fs::dir_tree(fs::path(root_b, ".stamp"), recurse = TRUE, all = TRUE)
-#> /tmp/RtmpwNq97Z/projB-22973ea82d85/.stamp
+#> /tmp/RtmpJuhsSH/projB-22467ac1d8f1/.stamp
 #> ├── logs
 #> └── temp
 ```
@@ -65,21 +65,21 @@ You can inspect registered aliases:
 
 st_alias_list()
 #>                alias                               root state_dir
-#> 1 projA-22973b27b072 /tmp/RtmpwNq97Z/projA-22973b27b072    .stamp
-#> 2 projB-22973ea82d85 /tmp/RtmpwNq97Z/projB-22973ea82d85    .stamp
+#> 1 projA-22467ff1e067 /tmp/RtmpJuhsSH/projA-22467ff1e067    .stamp
+#> 2 projB-22467ac1d8f1 /tmp/RtmpJuhsSH/projB-22467ac1d8f1    .stamp
 #>                                  stamp_path
-#> 1 /tmp/RtmpwNq97Z/projA-22973b27b072/.stamp
-#> 2 /tmp/RtmpwNq97Z/projB-22973ea82d85/.stamp
+#> 1 /tmp/RtmpJuhsSH/projA-22467ff1e067/.stamp
+#> 2 /tmp/RtmpJuhsSH/projB-22467ac1d8f1/.stamp
 # Get alias details
 st_alias_get(alias_a)
 #> $root
-#> /tmp/RtmpwNq97Z/projA-22973b27b072
+#> /tmp/RtmpJuhsSH/projA-22467ff1e067
 #> 
 #> $state_dir
 #> [1] ".stamp"
 #> 
 #> $stamp_path
-#> /tmp/RtmpwNq97Z/projA-22973b27b072/.stamp
+#> /tmp/RtmpJuhsSH/projA-22467ff1e067/.stamp
 ```
 
 ## Saving and Loading with Aliases
@@ -94,11 +94,11 @@ pB <- fs::path(root_b, "data.qs")
 
 # Save different data to A and B to ensure versions are created
 st_save(data.frame(id = 1:2), pA, alias = alias_a)
-#> ✔ Saved [qs2] → /tmp/RtmpwNq97Z/projA-22973b27b072/data.qs @ version
-#>   14c61a9a88483cf2
+#> ✔ Saved [qs2] → /tmp/RtmpJuhsSH/projA-22467ff1e067/data.qs @ version
+#>   93e6161d5e5cf97d
 st_save(data.frame(id = 3:4), pB, alias = alias_b)
-#> ✔ Saved [qs2] → /tmp/RtmpwNq97Z/projB-22973ea82d85/data.qs @ version
-#>   a1acd6cbc014d570
+#> ✔ Saved [qs2] → /tmp/RtmpJuhsSH/projB-22467ac1d8f1/data.qs @ version
+#>   2ec3a1b2f5b98b98
 
 # Each alias has its own version history
 st_versions(pA, alias = alias_a)
@@ -106,15 +106,15 @@ st_versions(pB, alias = alias_b)
 
 # Loading respects the alias
 objA <- st_load(pA, alias = alias_a)
-#> Warning: No primary key recorded for /tmp/RtmpwNq97Z/projA-22973b27b072/data.qs.
+#> Warning: No primary key recorded for /tmp/RtmpJuhsSH/projA-22467ff1e067/data.qs.
 #> ℹ You can add one with `st_add_pk()`.
 #> ✔ Loaded [qs2] ←
-#> /tmp/RtmpwNq97Z/projA-22973b27b072/data.qs
+#> /tmp/RtmpJuhsSH/projA-22467ff1e067/data.qs
 objB <- st_load(pB, alias = alias_b)
-#> Warning: No primary key recorded for /tmp/RtmpwNq97Z/projB-22973ea82d85/data.qs.
+#> Warning: No primary key recorded for /tmp/RtmpJuhsSH/projB-22467ac1d8f1/data.qs.
 #> ℹ You can add one with `st_add_pk()`.
 #> ✔ Loaded [qs2] ←
-#> /tmp/RtmpwNq97Z/projB-22973ea82d85/data.qs
+#> /tmp/RtmpJuhsSH/projB-22467ac1d8f1/data.qs
 list(A = objA, B = objB)
 #> $A
 #>   id
@@ -133,27 +133,27 @@ cat("\nStructure in root_a:\n")
 #> 
 #> Structure in root_a:
 fs::dir_tree(root_a, recurse = 2)
-#> /tmp/RtmpwNq97Z/projA-22973b27b072
+#> /tmp/RtmpJuhsSH/projA-22467ff1e067
 #> └── data.qs
 #>     ├── data.qs
 #>     ├── data.qs.lock
 #>     ├── stmeta
 #>     │   └── data.qs.stmeta.json
 #>     └── versions
-#>         └── 14c61a9a88483cf2
+#>         └── 93e6161d5e5cf97d
 
 cat("\nStructure in root_b:\n")
 #> 
 #> Structure in root_b:
 fs::dir_tree(root_b, recurse = 2)
-#> /tmp/RtmpwNq97Z/projB-22973ea82d85
+#> /tmp/RtmpJuhsSH/projB-22467ac1d8f1
 #> └── data.qs
 #>     ├── data.qs
 #>     ├── data.qs.lock
 #>     ├── stmeta
 #>     │   └── data.qs.stmeta.json
 #>     └── versions
-#>         └── a1acd6cbc014d570
+#>         └── 2ec3a1b2f5b98b98
 ```
 
 Version resolution is non-interactive. `NULL` or `0` resolve to the
@@ -163,15 +163,15 @@ latest version:
 
 # Load latest (using default version = NULL for latest)
 latestA <- st_load(pA, alias = alias_a)
-#> Warning: No primary key recorded for /tmp/RtmpwNq97Z/projA-22973b27b072/data.qs.
+#> Warning: No primary key recorded for /tmp/RtmpJuhsSH/projA-22467ff1e067/data.qs.
 #> ℹ You can add one with `st_add_pk()`.
 #> ✔ Loaded [qs2] ←
-#> /tmp/RtmpwNq97Z/projA-22973b27b072/data.qs
+#> /tmp/RtmpJuhsSH/projA-22467ff1e067/data.qs
 latestB <- st_load(pB, alias = alias_b)
-#> Warning: No primary key recorded for /tmp/RtmpwNq97Z/projB-22973ea82d85/data.qs.
+#> Warning: No primary key recorded for /tmp/RtmpJuhsSH/projB-22467ac1d8f1/data.qs.
 #> ℹ You can add one with `st_add_pk()`.
 #> ✔ Loaded [qs2] ←
-#> /tmp/RtmpwNq97Z/projB-22973ea82d85/data.qs
+#> /tmp/RtmpJuhsSH/projB-22467ac1d8f1/data.qs
 
 list(latestA = latestA, latestB = latestB)
 #> $latestA
@@ -198,8 +198,8 @@ st_switch(alias_a)
 
 # Now calls without alias use whatever folder default points to
 st_save(data.frame(id = 5), fs::path(root_a, "more.qs"))
-#> ✔ Saved [qs2] → /tmp/RtmpwNq97Z/projA-22973b27b072/more.qs @ version
-#>   d4f8b5055caa924a
+#> ✔ Saved [qs2] → /tmp/RtmpJuhsSH/projA-22467ff1e067/more.qs @ version
+#>   d2330975826be233
 ```
 
 ## Constraints and Conflicts

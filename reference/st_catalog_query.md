@@ -86,8 +86,8 @@ local({
 })
 #>                                                      path       version_id
 #>                                                    <char>           <char>
-#> 1:  /tmp/RtmpZmTDOA/stamp-catalog-1c8116ba09b7/values.rds 80ec8848338d393e
-#> 2: /tmp/RtmpZmTDOA/stamp-catalog-1c8116ba09b7/summary.rds 315aa3fa68f3bdd3
+#> 1:  /tmp/RtmpeAZs6Q/stamp-catalog-1c31574989e3/values.rds 43e03f63a000f14f
+#> 2: /tmp/RtmpeAZs6Q/stamp-catalog-1c31574989e3/summary.rds 0b2282312cb43864
 #>    size_bytes
 #>         <num>
 #> 1:        122

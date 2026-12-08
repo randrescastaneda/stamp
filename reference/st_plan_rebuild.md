@@ -131,7 +131,7 @@ local({
   st_plan_rebuild("input.rds", mode = "strict")
 })
 #>   level                                              path         reason
-#> 1     1 /tmp/RtmpZmTDOA/stamp-plan-1c813e8167aa/total.rds parent_changed
+#> 1     1 /tmp/RtmpeAZs6Q/stamp-plan-1c315eb3a975/total.rds parent_changed
 #>   latest_version_before
-#> 1      f5346e8501450372
+#> 1      33da50f0c17c487b
 ```

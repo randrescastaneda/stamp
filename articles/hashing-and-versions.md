@@ -72,8 +72,8 @@ st_init(root)
 
     ## ✔ stamp initialized
     ##   alias: default
-    ##   root: /tmp/RtmpddvWfd/stamp-hashing-2171a6a7b7f
-    ##   state: /tmp/RtmpddvWfd/stamp-hashing-2171a6a7b7f/.stamp
+    ##   root: /tmp/Rtmpxd4niD/stamp-hashing-21204df092e
+    ##   state: /tmp/Rtmpxd4niD/stamp-hashing-21204df092e/.stamp
 
 ``` r
 
@@ -84,8 +84,8 @@ x <- data.frame(a = 1:3)
 st_save(x, p, code = function(z) z, alias = NULL)
 ```
 
-    ## ✔ Saved [qs2] → /tmp/RtmpddvWfd/stamp-hashing-2171a6a7b7f/demo.qs @ version
-    ##   de48453210a151af
+    ## ✔ Saved [qs2] → /tmp/Rtmpxd4niD/stamp-hashing-21204df092e/demo.qs @ version
+    ##   9c3e6f0ca30e5141
 
 ``` r
 
@@ -94,7 +94,7 @@ st_save(x, p, code = function(z) z, alias = NULL)
 ```
 
     ## ✔ Skip save (reason: no_change_policy) for
-    ##   /tmp/RtmpddvWfd/stamp-hashing-2171a6a7b7f/demo.qs
+    ##   /tmp/Rtmpxd4niD/stamp-hashing-21204df092e/demo.qs
 
 ``` r
 
@@ -124,8 +124,8 @@ x2 <- transform(x, a = a + 1L)
 st_save(x2, p, code = function(z) z, alias = NULL)
 ```
 
-    ## ✔ Saved [qs2] → /tmp/RtmpddvWfd/stamp-hashing-2171a6a7b7f/demo.qs @ version
-    ##   429e609dd2a15109
+    ## ✔ Saved [qs2] → /tmp/Rtmpxd4niD/stamp-hashing-21204df092e/demo.qs @ version
+    ##   f081776b30b753e4
 
 ``` r
 
@@ -139,7 +139,7 @@ nrow(st_versions(p, alias = NULL)) # now 2
 st_latest(p, alias = NULL) # latest version id (string)
 ```
 
-    ## [1] "429e609dd2a15109"
+    ## [1] "f081776b30b753e4"
 
 > **Policy:** By design, changing the `code=` you pass to
 > [`st_save()`](https://randrescastaneda.github.io/stamp/reference/st_save.md)
@@ -177,7 +177,7 @@ meta[c(
     ## [1] "qs2"
     ## 
     ## $created_at
-    ## [1] "2026-12-08T17:26:52.153684Z"
+    ## [1] "2026-12-08T18:35:30.039353Z"
     ## 
     ## $size_bytes
     ## [1] 196
@@ -324,12 +324,12 @@ head(vids)
 
     ##          version_id      artifact_id     content_hash        code_hash
     ##              <char>           <char>           <char>           <char>
-    ## 1: 429e609dd2a15109 b4851f0b54b31b2d 989888efe871dabb 488e8fa49c740261
-    ## 2: de48453210a151af b4851f0b54b31b2d 62ba8debaab06c1c 488e8fa49c740261
+    ## 1: f081776b30b753e4 a8a26974c37ee4b3 989888efe871dabb 488e8fa49c740261
+    ## 2: 9c3e6f0ca30e5141 a8a26974c37ee4b3 62ba8debaab06c1c 488e8fa49c740261
     ##    size_bytes                  created_at sidecar_format
     ##         <num>                      <char>         <char>
-    ## 1:        196 2026-12-08T17:26:52.153684Z           both
-    ## 2:        245 2026-12-08T17:26:52.023559Z           both
+    ## 1:        196 2026-12-08T18:35:30.039353Z           both
+    ## 2:        245 2026-12-08T18:35:29.924603Z           both
 
 ``` r
 
@@ -337,7 +337,7 @@ vid_latest <- st_latest(p, alias = NULL)
 obj_latest <- st_load_version(p, vid_latest, alias = NULL)
 ```
 
-    ## ✔ Loaded ← demo.qs @ 429e609dd2a15109
+    ## ✔ Loaded ← demo.qs @ f081776b30b753e4
     ## [qs2]
 
 ``` r
@@ -349,7 +349,7 @@ if (nrow(vids) > 1L) {
 }
 ```
 
-    ## ✔ Loaded ← demo.qs @ de48453210a151af
+    ## ✔ Loaded ← demo.qs @ 9c3e6f0ca30e5141
     ## [qs2]
 
 [`st_versions()`](https://randrescastaneda.github.io/stamp/reference/st_versions.md)
@@ -375,8 +375,8 @@ x <- data.frame(a = 1:5)
 st_save(x, p, code = function(z) z, alias = NULL)
 ```
 
-    ## ✔ Saved [qs2] → /tmp/RtmpddvWfd/stamp-hashing-2171a6a7b7f/demo.qs @ version
-    ##   b09647d6d5df4fa7
+    ## ✔ Saved [qs2] → /tmp/Rtmpxd4niD/stamp-hashing-21204df092e/demo.qs @ version
+    ##   99cdb5ff685c99bf
 
 ``` r
 
@@ -423,11 +423,11 @@ format.
 invisible(st_load(p, alias = NULL)) # triggers optional verify; warns on mismatch
 ```
 
-    ## Warning: No primary key recorded for /tmp/RtmpddvWfd/stamp-hashing-2171a6a7b7f/demo.qs.
+    ## Warning: No primary key recorded for /tmp/Rtmpxd4niD/stamp-hashing-21204df092e/demo.qs.
     ## ℹ You can add one with `st_add_pk()`.
 
     ## ✔ Loaded [qs2] ←
-    ## /tmp/RtmpddvWfd/stamp-hashing-2171a6a7b7f/demo.qs
+    ## /tmp/Rtmpxd4niD/stamp-hashing-21204df092e/demo.qs
 
 If `verify_on_load = TRUE`,
 [`st_load()`](https://randrescastaneda.github.io/stamp/reference/st_load.md)

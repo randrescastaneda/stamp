@@ -52,12 +52,12 @@ local({
   st_alias_get()
 })
 #> $root
-#> /tmp/RtmpZmTDOA/stamp-init-1c813733981f
+#> /tmp/RtmpeAZs6Q/stamp-init-1c3174f0a412
 #> 
 #> $state_dir
 #> [1] ".stamp"
 #> 
 #> $stamp_path
-#> /tmp/RtmpZmTDOA/stamp-init-1c813733981f/.stamp
+#> /tmp/RtmpeAZs6Q/stamp-init-1c3174f0a412/.stamp
 #> 
 ```

@@ -67,8 +67,8 @@ st_init(root)
 
     ## ✔ stamp initialized
     ##   alias: default
-    ##   root: /tmp/Rtmp5NAsdG/stamp-retention-22cff32a536
-    ##   state: /tmp/Rtmp5NAsdG/stamp-retention-22cff32a536/.stamp
+    ##   root: /tmp/RtmpQw2pqU/stamp-retention-227f2bc89a23
+    ##   state: /tmp/RtmpQw2pqU/stamp-retention-227f2bc89a23/.stamp
 
 We’ll create a few artifacts and multiple versions to demonstrate
 pruning:
@@ -100,48 +100,48 @@ st_opts(retain_versions = Inf)
 st_save(xA1, pA, code = function(z) z, alias = NULL)
 ```
 
-    ## ✔ Saved [qs2] → /tmp/Rtmp5NAsdG/stamp-retention-22cff32a536/A.qs @ version
-    ##   e47e82f2a55c3dc6
+    ## ✔ Saved [qs2] → /tmp/RtmpQw2pqU/stamp-retention-227f2bc89a23/A.qs @ version
+    ##   607ba415dac7ba13
 
 ``` r
 
 st_save(xA2, pA, code = function(z) z, alias = NULL)
 ```
 
-    ## ✔ Saved [qs2] → /tmp/Rtmp5NAsdG/stamp-retention-22cff32a536/A.qs @ version
-    ##   9802b28176d19f38
+    ## ✔ Saved [qs2] → /tmp/RtmpQw2pqU/stamp-retention-227f2bc89a23/A.qs @ version
+    ##   d03b4b462ff13223
 
 ``` r
 
 st_save(xA3, pA, code = function(z) z, alias = NULL)
 ```
 
-    ## ✔ Saved [qs2] → /tmp/Rtmp5NAsdG/stamp-retention-22cff32a536/A.qs @ version
-    ##   ee1f9cbea3461d19
+    ## ✔ Saved [qs2] → /tmp/RtmpQw2pqU/stamp-retention-227f2bc89a23/A.qs @ version
+    ##   ff57bc323c263294
 
 ``` r
 
 st_save(xB1, pB, code = function(z) z, alias = NULL)
 ```
 
-    ## ✔ Saved [qs2] → /tmp/Rtmp5NAsdG/stamp-retention-22cff32a536/B.qs @ version
-    ##   55d776fe0435deba
+    ## ✔ Saved [qs2] → /tmp/RtmpQw2pqU/stamp-retention-227f2bc89a23/B.qs @ version
+    ##   254d709a9898ec9a
 
 ``` r
 
 st_save(xB2, pB, code = function(z) z, alias = NULL)
 ```
 
-    ## ✔ Saved [qs2] → /tmp/Rtmp5NAsdG/stamp-retention-22cff32a536/B.qs @ version
-    ##   b6661a5fed08eb8c
+    ## ✔ Saved [qs2] → /tmp/RtmpQw2pqU/stamp-retention-227f2bc89a23/B.qs @ version
+    ##   ab460f0f01a85589
 
 ``` r
 
 st_save(xC1, pC, code = function(z) z, alias = NULL)
 ```
 
-    ## ✔ Saved [qs2] → /tmp/Rtmp5NAsdG/stamp-retention-22cff32a536/C.qs @ version
-    ##   abdd73dd244b30c1
+    ## ✔ Saved [qs2] → /tmp/RtmpQw2pqU/stamp-retention-227f2bc89a23/C.qs @ version
+    ##   89c9e1cb79bfb539
 
 Inspect store & catalog:
 
@@ -163,14 +163,14 @@ print(st_versions(pA, alias = NULL))
 
     ##          version_id      artifact_id     content_hash        code_hash
     ##              <char>           <char>           <char>           <char>
-    ## 1: ee1f9cbea3461d19 21c3eb775c61a066 c9013165cc863a51 488e8fa49c740261
-    ## 2: 9802b28176d19f38 21c3eb775c61a066 84993efe38ccb7b3 488e8fa49c740261
-    ## 3: e47e82f2a55c3dc6 21c3eb775c61a066 62ba8debaab06c1c 488e8fa49c740261
+    ## 1: ff57bc323c263294 c282a2cff97aebc8 c9013165cc863a51 488e8fa49c740261
+    ## 2: d03b4b462ff13223 c282a2cff97aebc8 84993efe38ccb7b3 488e8fa49c740261
+    ## 3: 607ba415dac7ba13 c282a2cff97aebc8 62ba8debaab06c1c 488e8fa49c740261
     ##    size_bytes                  created_at sidecar_format
     ##         <num>                      <char>         <char>
-    ## 1:        244 2026-12-08T17:27:19.897274Z           json
-    ## 2:        244 2026-12-08T17:27:19.858202Z           json
-    ## 3:        245 2026-12-08T17:27:19.807863Z           json
+    ## 1:        244 2026-12-08T18:35:56.727295Z           json
+    ## 2:        244 2026-12-08T18:35:56.688333Z           json
+    ## 3:        245 2026-12-08T18:35:56.636441Z           json
 
 ``` r
 
@@ -179,12 +179,12 @@ print(st_versions(pB, alias = NULL))
 
     ##          version_id      artifact_id     content_hash        code_hash
     ##              <char>           <char>           <char>           <char>
-    ## 1: b6661a5fed08eb8c 2299f573a1dfe3b7 e36478ccde810d51 488e8fa49c740261
-    ## 2: 55d776fe0435deba 2299f573a1dfe3b7 c215a395b52ae175 488e8fa49c740261
+    ## 1: ab460f0f01a85589 35a6d244fa7f82cd e36478ccde810d51 488e8fa49c740261
+    ## 2: 254d709a9898ec9a 35a6d244fa7f82cd c215a395b52ae175 488e8fa49c740261
     ##    size_bytes                  created_at sidecar_format
     ##         <num>                      <char>         <char>
-    ## 1:        200 2026-12-08T17:27:19.960359Z           json
-    ## 2:        203 2026-12-08T17:27:19.926839Z           json
+    ## 1:        200 2026-12-08T18:35:56.788830Z           json
+    ## 2:        203 2026-12-08T18:35:56.756343Z           json
 
 ``` r
 
@@ -193,10 +193,10 @@ print(st_versions(pC, alias = NULL))
 
     ##          version_id      artifact_id     content_hash        code_hash
     ##              <char>           <char>           <char>           <char>
-    ## 1: abdd73dd244b30c1 fc7652715db55f19 497f4b4163bba213 488e8fa49c740261
+    ## 1: 89c9e1cb79bfb539 8b25a5bc48c38402 497f4b4163bba213 488e8fa49c740261
     ##    size_bytes                  created_at sidecar_format
     ##         <num>                      <char>         <char>
-    ## 1:        245 2026-12-08T17:27:19.992794Z           json
+    ## 1:        245 2026-12-08T18:35:56.819921Z           json
 
 ------------------------------------------------------------------------
 
@@ -224,12 +224,12 @@ repA <- st_prune_versions(path = pA, policy = 2, dry_run = FALSE, alias = NULL)
 repA
 ```
 
-    ##         artifact_id                                    artifact_path
-    ##              <char>                                           <char>
-    ## 1: 21c3eb775c61a066 /tmp/Rtmp5NAsdG/stamp-retention-22cff32a536/A.qs
+    ##         artifact_id                                     artifact_path
+    ##              <char>                                            <char>
+    ## 1: c282a2cff97aebc8 /tmp/RtmpQw2pqU/stamp-retention-227f2bc89a23/A.qs
     ##          version_id                  created_at size_bytes protected reason
     ##              <char>                      <char>      <num>    <lgcl> <char>
-    ## 1: e47e82f2a55c3dc6 2026-12-08T17:27:19.807863Z        245     FALSE policy
+    ## 1: 607ba415dac7ba13 2026-12-08T18:35:56.636441Z        245     FALSE policy
 
 ``` r
 
@@ -317,8 +317,8 @@ xA4 <- data.frame(a = 4:6)
 st_save(xA4, pA, code = function(z) z, alias = NULL)
 ```
 
-    ## ✔ Saved [qs2] → /tmp/Rtmp5NAsdG/stamp-retention-22cff32a536/A.qs @ version
-    ##   f0aa9483b5fa4c8f
+    ## ✔ Saved [qs2] → /tmp/RtmpQw2pqU/stamp-retention-227f2bc89a23/A.qs @ version
+    ##   a14cc45a1f103bf7
 
 ``` r
 
@@ -380,8 +380,8 @@ st_save(pop, p_pop, pk = c("country", "year", "reporting_level"), alias = NULL)
 ```
 
     ## ✔ Saved [qs2] →
-    ##   /tmp/Rtmp5NAsdG/stamp-retention-22cff32a536/inputs/population.qs @ version
-    ##   2c193fa3ac5c1d69
+    ##   /tmp/RtmpQw2pqU/stamp-retention-227f2bc89a23/inputs/population.qs @ version
+    ##   8dcf3ad155fe970c
 
 **Effects**
 
@@ -409,7 +409,7 @@ st_add_pk(p_pop, keys = c("country", "year", "reporting_level"))
     ## ✔ stamp options updated
     ##   require_pk_on_load = "FALSE"
     ## ✔ Loaded [qs2] ←
-    ##   /tmp/Rtmp5NAsdG/stamp-retention-22cff32a536/inputs/population.qs
+    ##   /tmp/RtmpQw2pqU/stamp-retention-227f2bc89a23/inputs/population.qs
     ## ✔ Recorded primary key for inputs/population.qs --> country, year,
     ##   reporting_level
     ## ✔ stamp options updated
@@ -423,7 +423,7 @@ obj <- st_load(p_pop, alias = NULL)
 ```
 
     ## ✔ Loaded [qs2] ←
-    ##   /tmp/Rtmp5NAsdG/stamp-retention-22cff32a536/inputs/population.qs
+    ##   /tmp/RtmpQw2pqU/stamp-retention-227f2bc89a23/inputs/population.qs
 
 ``` r
 

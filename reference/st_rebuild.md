@@ -99,10 +99,10 @@ local({
   st_load("total.rds", verbose = FALSE)
 })
 #> ✔ Rebuild level 1: 1 artifact
-#>   • /tmp/RtmpZmTDOA/stamp-rebuild-1c813d239dcb/total.rds (parent_changed)
-#> ✔ Saved [rds] → /tmp/RtmpZmTDOA/stamp-rebuild-1c813d239dcb/total.rds @ version
-#>   fb10801192407d20
-#> OK @ version fb10801192407d20
+#>   • /tmp/RtmpeAZs6Q/stamp-rebuild-1c316ce02870/total.rds (parent_changed)
+#> ✔ Saved [rds] → /tmp/RtmpeAZs6Q/stamp-rebuild-1c316ce02870/total.rds @ version
+#>   50727766efe65ead
+#> OK @ version 50727766efe65ead
 #> ✔ Rebuild summary
 #>   built 1
 #> [1] 15

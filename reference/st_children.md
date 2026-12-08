@@ -56,7 +56,7 @@ local({
   st_children("input.rds", version_id = parent$version_id)
 })
 #>                                              child_path    child_version
-#> 1 /tmp/RtmpZmTDOA/stamp-children-1c814cf62057/total.rds 056e8bb13d763a34
+#> 1 /tmp/RtmpeAZs6Q/stamp-children-1c311309cc7f/total.rds 2f78bf13bbb66ac0
 #>                                             parent_path   parent_version level
-#> 1 /tmp/RtmpZmTDOA/stamp-children-1c814cf62057/input.rds a445fd5636b959d5     1
+#> 1 /tmp/RtmpeAZs6Q/stamp-children-1c311309cc7f/input.rds e30f77e5f0e2d31f     1
 ```

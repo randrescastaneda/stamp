@@ -45,8 +45,8 @@ st_init(tdir)
 
     ## ✔ stamp initialized
     ##   alias: default
-    ##   root: /tmp/Rtmp8yD5JQ/stamp-vignette-21e54cea5514
-    ##   state: /tmp/Rtmp8yD5JQ/stamp-vignette-21e54cea5514/.stamp
+    ##   root: /tmp/RtmpgkXkZk/stamp-vignette-219429faf523
+    ##   state: /tmp/RtmpgkXkZk/stamp-vignette-219429faf523/.stamp
 
 ``` r
 
@@ -55,7 +55,7 @@ fs::path(tdir, ".stamp") |>
   fs::dir_tree(recurse = TRUE, all = TRUE)
 ```
 
-    ## /tmp/Rtmp8yD5JQ/stamp-vignette-21e54cea5514/.stamp
+    ## /tmp/RtmpgkXkZk/stamp-vignette-219429faf523/.stamp
     ## ├── logs
     ## └── temp
 
@@ -203,15 +203,15 @@ res <- st_save(x, "stamp-output/example.qs2", metadata = list(description = "toy
 ```
 
     ## ✔ Saved [qs2] →
-    ##   /tmp/Rtmp8yD5JQ/stamp-vignette-21e54cea5514/stamp-output/example.qs2 @
-    ##   version eb57009c42c4066d
+    ##   /tmp/RtmpgkXkZk/stamp-vignette-219429faf523/stamp-output/example.qs2 @
+    ##   version e4d6a31a78f17be1
 
 ``` r
 
 res$path
 ```
 
-    ## [1] "/tmp/Rtmp8yD5JQ/stamp-vignette-21e54cea5514/stamp-output/example.qs2"
+    ## [1] "/tmp/RtmpgkXkZk/stamp-vignette-219429faf523/stamp-output/example.qs2"
 
 ``` r
 
@@ -220,7 +220,7 @@ artifact_dir <- fs::path_dir(res$path)
 fs::dir_tree(artifact_dir, recurse = 1)
 ```
 
-    ## /tmp/Rtmp8yD5JQ/stamp-vignette-21e54cea5514/stamp-output
+    ## /tmp/RtmpgkXkZk/stamp-vignette-219429faf523/stamp-output
     ## └── example.qs2
     ##     ├── example.qs2
     ##     ├── example.qs2.lock
@@ -234,11 +234,11 @@ y <- st_load("stamp-output/example.qs2", alias = NULL)
 ```
 
     ## Warning: No primary key recorded for
-    ## /tmp/Rtmp8yD5JQ/stamp-vignette-21e54cea5514/stamp-output/example.qs2.
+    ## /tmp/RtmpgkXkZk/stamp-vignette-219429faf523/stamp-output/example.qs2.
     ## ℹ You can add one with `st_add_pk()`.
 
     ## ✔ Loaded [qs2] ←
-    ##   /tmp/Rtmp8yD5JQ/stamp-vignette-21e54cea5514/stamp-output/example.qs2
+    ##   /tmp/RtmpgkXkZk/stamp-vignette-219429faf523/stamp-output/example.qs2
 
 ``` r
 
@@ -282,8 +282,8 @@ v1 <- data.frame(x = 1:3, y = c("a", "b", "c"))
 st_save(v1, v_path, code_label = "initial", alias = NULL)
 ```
 
-    ## ✔ Saved [qs2] → /tmp/Rtmp8yD5JQ/stamp-vignette-21e54cea5514/versioned.qs2 @
-    ##   version ebf48eb28f5526e1
+    ## ✔ Saved [qs2] → /tmp/RtmpgkXkZk/stamp-vignette-219429faf523/versioned.qs2 @
+    ##   version b5e88822580951fa
 
 ``` r
 
@@ -294,8 +294,8 @@ v2 <- data.frame(x = 1:5, y = c("a", "b", "c", "d", "e"))
 st_save(v2, v_path, code_label = "added rows", alias = NULL)
 ```
 
-    ## ✔ Saved [qs2] → /tmp/Rtmp8yD5JQ/stamp-vignette-21e54cea5514/versioned.qs2 @
-    ##   version f5e10780533c2da1
+    ## ✔ Saved [qs2] → /tmp/RtmpgkXkZk/stamp-vignette-219429faf523/versioned.qs2 @
+    ##   version 20acea9055d1d12d
 
 ``` r
 
@@ -306,8 +306,8 @@ v3 <- data.frame(x = 1:5, y = c("a", "b", "c", "d", "e"), z = 10:14)
 st_save(v3, v_path, code_label = "added column z", alias = NULL)
 ```
 
-    ## ✔ Saved [qs2] → /tmp/Rtmp8yD5JQ/stamp-vignette-21e54cea5514/versioned.qs2 @
-    ##   version 87fea05d44daccd2
+    ## ✔ Saved [qs2] → /tmp/RtmpgkXkZk/stamp-vignette-219429faf523/versioned.qs2 @
+    ##   version 2f24811f6f22afbc
 
 ``` r
 
@@ -340,20 +340,20 @@ if (nrow(versions) == 0) {
 
     ##          version_id                  created_at size_bytes
     ##              <char>                      <char>      <num>
-    ## 1: 87fea05d44daccd2 2026-12-08T17:27:02.287626Z        287
-    ## 2: f5e10780533c2da1 2026-12-08T17:27:01.146250Z        262
-    ## 3: ebf48eb28f5526e1 2026-12-08T17:27:00.007432Z        261
+    ## 1: 2f24811f6f22afbc 2026-12-08T18:35:39.955718Z        287
+    ## 2: 20acea9055d1d12d 2026-12-08T18:35:38.819687Z        262
+    ## 3: b5e88822580951fa 2026-12-08T18:35:37.686589Z        261
 
     ## Warning: No primary key recorded for
-    ## /tmp/Rtmp8yD5JQ/stamp-vignette-21e54cea5514/versioned.qs2.
+    ## /tmp/RtmpgkXkZk/stamp-vignette-219429faf523/versioned.qs2.
     ## ℹ You can add one with `st_add_pk()`.
 
     ## ✔ Loaded [qs2] ←
-    ## /tmp/Rtmp8yD5JQ/stamp-vignette-21e54cea5514/versioned.qs2
+    ## /tmp/RtmpgkXkZk/stamp-vignette-219429faf523/versioned.qs2
 
     ## Current: 5 rows, 3 columns
 
-    ## ✔ Loaded ← versioned.qs2 @ f5e10780533c2da1
+    ## ✔ Loaded ← versioned.qs2 @ 20acea9055d1d12d
     ## [qs2]
 
     ## Previous (v-1): 5 rows, 2 columns
@@ -379,7 +379,7 @@ if (nrow(versions) == 0) {
   }
 ```
 
-    ## ✔ Loaded ← versioned.qs2 @ ebf48eb28f5526e1
+    ## ✔ Loaded ← versioned.qs2 @ b5e88822580951fa
     ## [qs2]
 
 ``` r
@@ -404,7 +404,7 @@ if (nrow(versions) == 0) {
   )
 ```
 
-    ## ✔ Loaded ← versioned.qs2 @ ebf48eb28f5526e1
+    ## ✔ Loaded ← versioned.qs2 @ b5e88822580951fa
     ## [qs2]
 
 ``` r
@@ -471,9 +471,9 @@ str(sc)
 ```
 
     ## List of 11
-    ##  $ path        : chr "/tmp/Rtmp8yD5JQ/stamp-vignette-21e54cea5514/stamp-output/example.qs2"
+    ##  $ path        : chr "/tmp/RtmpgkXkZk/stamp-vignette-219429faf523/stamp-output/example.qs2"
     ##  $ format      : chr "qs2"
-    ##  $ created_at  : chr "2026-12-08T17:26:59.851095Z"
+    ##  $ created_at  : chr "2026-12-08T18:35:37.547244Z"
     ##  $ size_bytes  : int 256
     ##  $ content_hash: chr "a749ce9b38f6ce43"
     ##  $ code_hash   : NULL
@@ -518,8 +518,8 @@ in_path <- "upstream.qs"
 st_save(data.frame(id=1:3), in_path, alias = NULL)
 ```
 
-    ## ✔ Saved [qs2] → /tmp/Rtmp8yD5JQ/stamp-vignette-21e54cea5514/upstream.qs @
-    ##   version f1bccd114176aa8d
+    ## ✔ Saved [qs2] → /tmp/RtmpgkXkZk/stamp-vignette-219429faf523/upstream.qs @
+    ##   version 8f67972c3fd346b7
 
 ``` r
 
@@ -531,8 +531,8 @@ parents <- list(list(path = in_path, version_id = in_vid))
 st_save(data.frame(id=1:3, v=10), out_path, parents = parents, code_label = "multiply", alias = NULL)
 ```
 
-    ## ✔ Saved [qs2] → /tmp/Rtmp8yD5JQ/stamp-vignette-21e54cea5514/derived.qs @
-    ##   version 48dfdacecc95e9e2
+    ## ✔ Saved [qs2] → /tmp/RtmpgkXkZk/stamp-vignette-219429faf523/derived.qs @
+    ##   version d3f62bb9dbe662cf
 
 ``` r
 
@@ -540,13 +540,13 @@ st_info(out_path, alias = NULL)$sidecar
 ```
 
     ## $path
-    ## [1] "/tmp/Rtmp8yD5JQ/stamp-vignette-21e54cea5514/derived.qs"
+    ## [1] "/tmp/RtmpgkXkZk/stamp-vignette-219429faf523/derived.qs"
     ## 
     ## $format
     ## [1] "qs2"
     ## 
     ## $created_at
-    ## [1] "2026-12-08T17:27:02.576475Z"
+    ## [1] "2026-12-08T18:35:40.204682Z"
     ## 
     ## $size_bytes
     ## [1] 255
@@ -565,7 +565,7 @@ st_info(out_path, alias = NULL)$sidecar
     ## 
     ## $parents
     ##          path       version_id
-    ## 1 upstream.qs f1bccd114176aa8d
+    ## 1 upstream.qs 8f67972c3fd346b7
     ## 
     ## $attrs
     ## list()
@@ -576,9 +576,9 @@ st_lineage(out_path, depth = 1, alias = NULL)
 ```
 
     ##   level                                             child_path    child_version
-    ## 1     1 /tmp/Rtmp8yD5JQ/stamp-vignette-21e54cea5514/derived.qs 48dfdacecc95e9e2
+    ## 1     1 /tmp/RtmpgkXkZk/stamp-vignette-219429faf523/derived.qs d3f62bb9dbe662cf
     ##                                           parent_path   parent_version
-    ## 1 /home/runner/work/stamp/stamp/vignettes/upstream.qs f1bccd114176aa8d
+    ## 1 /home/runner/work/stamp/stamp/vignettes/upstream.qs 8f67972c3fd346b7
 
 Notes on behavior - The sidecar always contains `parents` for quick
 inspection. However, in the default `versioning = "content"` mode a new
@@ -613,10 +613,10 @@ st_add_pk(out_path, keys = c("id"))
     ##   require_pk_on_load = "FALSE"
 
     ## Warning: No primary key recorded for
-    ## /tmp/Rtmp8yD5JQ/stamp-vignette-21e54cea5514/derived.qs.
+    ## /tmp/RtmpgkXkZk/stamp-vignette-219429faf523/derived.qs.
     ## ℹ You can add one with `st_add_pk()`.
 
-    ## ✔ Loaded [qs2] ← /tmp/Rtmp8yD5JQ/stamp-vignette-21e54cea5514/derived.qs
+    ## ✔ Loaded [qs2] ← /tmp/RtmpgkXkZk/stamp-vignette-219429faf523/derived.qs
     ## ✔ Recorded primary key for derived.qs --> id
     ## ✔ stamp options updated
     ##   require_pk_on_load = "FALSE"
@@ -635,7 +635,7 @@ df <- st_load(out_path, alias = NULL)
 ```
 
     ## ✔ Loaded [qs2] ←
-    ## /tmp/Rtmp8yD5JQ/stamp-vignette-21e54cea5514/derived.qs
+    ## /tmp/RtmpgkXkZk/stamp-vignette-219429faf523/derived.qs
 
 ``` r
 

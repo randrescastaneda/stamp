@@ -11,7 +11,7 @@
 ## Citation
 
 Source:
-[`DESCRIPTION`](https://github.com/randrescastaneda/stamp/blob/v0.1.1/DESCRIPTION)
+[`DESCRIPTION`](https://github.com/randrescastaneda/stamp/blob/master/DESCRIPTION)
 
 Castaneda R, Garcia Rojas D (2026). *stamp: Reproducible Artifact Store
 with Sidecars and Version History*. R package version 0.1.1,

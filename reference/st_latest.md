@@ -42,5 +42,5 @@ local({
   st_save(1:3, "values.rds", verbose = FALSE)
   st_latest("values.rds")
 })
-#> [1] "227c9b333b955f82"
+#> [1] "087428433a10b298"
 ```

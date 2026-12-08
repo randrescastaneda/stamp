@@ -47,7 +47,7 @@ local({
   )
   name %in% st_formats()
 })
-#> ✔ Registered format stamp-text-1c816aad16db
-#>   extensions: .stamp-text-1c816aad16db
+#> ✔ Registered format stamp-text-1c311f1cdf75
+#>   extensions: .stamp-text-1c311f1cdf75
 #> [1] TRUE
 ```

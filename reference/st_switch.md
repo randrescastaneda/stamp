@@ -39,12 +39,12 @@ local({
   st_alias_get()
 })
 #> $root
-#> /tmp/RtmpZmTDOA/stamp-switch-1c816b0f9d61
+#> /tmp/RtmpeAZs6Q/stamp-switch-1c313b0b78b5
 #> 
 #> $state_dir
 #> [1] ".stamp"
 #> 
 #> $stamp_path
-#> /tmp/RtmpZmTDOA/stamp-switch-1c816b0f9d61/.stamp
+#> /tmp/RtmpeAZs6Q/stamp-switch-1c313b0b78b5/.stamp
 #> 
 ```

@@ -48,12 +48,12 @@ fs::dir_create(demo_dir)
 st_init(demo_dir)
 #> ✔ stamp initialized
 #>   alias: default
-#>   root: /tmp/RtmpRyz6jg/stamp-demo-221e7537805d
-#>   state: /tmp/RtmpRyz6jg/stamp-demo-221e7537805d/.stamp
+#>   root: /tmp/RtmpICTEPy/stamp-demo-21ce78b056aa
+#>   state: /tmp/RtmpICTEPy/stamp-demo-21ce78b056aa/.stamp
 
 # Inspect what was created
 fs::dir_tree(fs::path(demo_dir, ".stamp"), recurse = TRUE, all = TRUE)
-#> /tmp/RtmpRyz6jg/stamp-demo-221e7537805d/.stamp
+#> /tmp/RtmpICTEPy/stamp-demo-21ce78b056aa/.stamp
 #> ├── logs
 #> └── temp
 ```
@@ -84,8 +84,8 @@ version history.
 test_data <- data.frame(x = 1:5, y = letters[1:5])
 test_path <- fs::path(demo_dir, "data", "test.qs2")
 st_save(test_data, test_path)
-#> ✔ Saved [qs2] → /tmp/RtmpRyz6jg/stamp-demo-221e7537805d/data/test.qs2 @ version
-#>   a6fa1a75adcbfc13
+#> ✔ Saved [qs2] → /tmp/RtmpICTEPy/stamp-demo-21ce78b056aa/data/test.qs2 @ version
+#>   b1f7b1129a1ae357
 
 # Check versions exist
 versions_before <- st_versions(test_path)
@@ -96,8 +96,8 @@ nrow(versions_before)
 st_init(demo_dir)
 #> ✔ stamp initialized
 #>   alias: default
-#>   root: /tmp/RtmpRyz6jg/stamp-demo-221e7537805d
-#>   state: /tmp/RtmpRyz6jg/stamp-demo-221e7537805d/.stamp
+#>   root: /tmp/RtmpICTEPy/stamp-demo-21ce78b056aa
+#>   state: /tmp/RtmpICTEPy/stamp-demo-21ce78b056aa/.stamp
 
 # Version history is preserved
 versions_after <- st_versions(test_path)
@@ -196,19 +196,19 @@ catalog <- list(
 versions <- st_versions(test_path)
 str(versions)
 #> Classes 'data.table' and 'data.frame':   1 obs. of  7 variables:
-#>  $ version_id    : chr "a6fa1a75adcbfc13"
-#>  $ artifact_id   : chr "0955d8d30b305e98"
+#>  $ version_id    : chr "b1f7b1129a1ae357"
+#>  $ artifact_id   : chr "84c3cf7ef9b712ae"
 #>  $ content_hash  : chr "297c00f725c2345d"
 #>  $ code_hash     : chr NA
 #>  $ size_bytes    : num 262
-#>  $ created_at    : chr "2026-12-08T17:27:05.028075Z"
+#>  $ created_at    : chr "2026-12-08T18:35:42.522986Z"
 #>  $ sidecar_format: chr "json"
-#>  - attr(*, ".internal.selfref")=<pointer: 0x571ce42711a0>
+#>  - attr(*, ".internal.selfref")=<pointer: 0x606f8cc541a0>
 
 # Get latest version ID
 latest_id <- st_latest(test_path)
 latest_id
-#> [1] "a6fa1a75adcbfc13"
+#> [1] "b1f7b1129a1ae357"
 
 # Get comprehensive info (catalog + sidecar + snapshot location)
 info <- st_info(test_path)
@@ -216,7 +216,7 @@ str(info, max.level = 1)
 #> List of 4
 #>  $ sidecar     :List of 10
 #>  $ catalog     :List of 2
-#>  $ snapshot_dir: 'fs_path' chr "/tmp/RtmpRyz6jg/stamp-demo-221e7537805d/data/test.qs2/versions/a6fa1a75adcbfc13"
+#>  $ snapshot_dir: 'fs_path' chr "/tmp/RtmpICTEPy/stamp-demo-21ce78b056aa/data/test.qs2/versions/b1f7b1129a1ae357"
 #>  $ parents     : list()
 ```
 
@@ -234,20 +234,20 @@ st_opts(versioning = "timestamp")  # ensure snapshots are created
 #>   versioning = "timestamp"
 v1 <- data.frame(x = 1:3)
 st_save(v1, test_path, code_label = "initial")
-#> ✔ Saved [qs2] → /tmp/RtmpRyz6jg/stamp-demo-221e7537805d/data/test.qs2 @ version
-#>   38a5f6a6028541ca
+#> ✔ Saved [qs2] → /tmp/RtmpICTEPy/stamp-demo-21ce78b056aa/data/test.qs2 @ version
+#>   547e839a60c7203a
 Sys.sleep(1.1)
 
 v2 <- data.frame(x = 1:5)
 st_save(v2, test_path, code_label = "added rows")
-#> ✔ Saved [qs2] → /tmp/RtmpRyz6jg/stamp-demo-221e7537805d/data/test.qs2 @ version
-#>   a07f10541091281a
+#> ✔ Saved [qs2] → /tmp/RtmpICTEPy/stamp-demo-21ce78b056aa/data/test.qs2 @ version
+#>   d17f637c1d8751d3
 Sys.sleep(1.1)
 
 v3 <- data.frame(x = 1:5, y = 10:14)
 st_save(v3, test_path, code_label = "added column")
-#> ✔ Saved [qs2] → /tmp/RtmpRyz6jg/stamp-demo-221e7537805d/data/test.qs2 @ version
-#>   8e90ab9389b2a0e1
+#> ✔ Saved [qs2] → /tmp/RtmpICTEPy/stamp-demo-21ce78b056aa/data/test.qs2 @ version
+#>   1a1cca027f9c75e8
 
 # Version history is stored NEXT TO the artifact, not in .stamp/
 # Extract the artifact directory from sidecar info  
@@ -307,12 +307,12 @@ if (!is.na(latest_vdir) && fs::dir_exists(latest_vdir)) {
 } else {
   cat("No snapshot directory recorded for test_path; ensure versioning created snapshots.\n")
 }
-#> Latest snapshot directory: /tmp/RtmpRyz6jg/stamp-demo-221e7537805d/data/test.qs2/versions/8e90ab9389b2a0e1 
+#> Latest snapshot directory: /tmp/RtmpICTEPy/stamp-demo-21ce78b056aa/data/test.qs2/versions/1a1cca027f9c75e8 
 #> 
 #> List of 5
-#>  $ path      : chr "/tmp/RtmpRyz6jg/stamp-demo-221e7537805d/data/test.qs2"
+#>  $ path      : chr "/tmp/RtmpICTEPy/stamp-demo-21ce78b056aa/data/test.qs2"
 #>  $ format    : chr "qs2"
-#>  $ created_at: chr "2026-12-08T17:27:07.538764Z"
+#>  $ created_at: chr "2026-12-08T18:35:44.993888Z"
 #>  $ size_bytes: int 265
 #>  $ code_label: chr "added column"
 ```
@@ -333,8 +333,8 @@ st_opts(versioning = "timestamp")
 upstream_path <- fs::path(demo_dir, "data", "upstream.qs2")
 upstream_data <- data.frame(id = 1:10, value = rnorm(10))
 st_save(upstream_data, upstream_path, code_label = "upstream data")
-#> ✔ Saved [qs2] → /tmp/RtmpRyz6jg/stamp-demo-221e7537805d/data/upstream.qs2 @
-#>   version 6f536f0b5758a5a6
+#> ✔ Saved [qs2] → /tmp/RtmpICTEPy/stamp-demo-21ce78b056aa/data/upstream.qs2 @
+#>   version 5f5caae8cd3bf33c
 upstream_version <- st_latest(upstream_path)
 
 # Now create a derived artifact with parent reference
@@ -346,8 +346,8 @@ st_save(
   parents = list(list(path = upstream_path, version_id = upstream_version)),
   code_label = "derived from upstream"
 )
-#> ✔ Saved [qs2] → /tmp/RtmpRyz6jg/stamp-demo-221e7537805d/data/derived.qs2 @
-#>   version 38e567d69d786a72
+#> ✔ Saved [qs2] → /tmp/RtmpICTEPy/stamp-demo-21ce78b056aa/data/derived.qs2 @
+#>   version 68de1ddfb843b182
 
 # Now check the derived artifact's snapshot - parents.json will be present
 derived_info <- st_info(derived_path)
@@ -368,8 +368,8 @@ if (!is.na(derived_vdir) && fs::dir_exists(derived_vdir)) {
 }
 #> List of 1
 #>  $ :List of 2
-#>   ..$ path      : chr "/tmp/RtmpRyz6jg/stamp-demo-221e7537805d/data/upstream.qs2"
-#>   ..$ version_id: chr "6f536f0b5758a5a6"
+#>   ..$ path      : chr "/tmp/RtmpICTEPy/stamp-demo-21ce78b056aa/data/upstream.qs2"
+#>   ..$ version_id: chr "5f5caae8cd3bf33c"
 
 # Reset to default versioning for the remainder
 st_opts(versioning = "content")
@@ -560,20 +560,20 @@ st_opts(versioning = "timestamp")
 #>   versioning = "timestamp"
 v_same <- data.frame(x = 1:3)
 st_save(v_same, test_path, code_label = "first")
-#> ✔ Saved [qs2] → /tmp/RtmpRyz6jg/stamp-demo-221e7537805d/data/test.qs2 @ version
-#>   624816c2d81b0e77
+#> ✔ Saved [qs2] → /tmp/RtmpICTEPy/stamp-demo-21ce78b056aa/data/test.qs2 @ version
+#>   d348544df42ed818
 Sys.sleep(0.2)
 st_save(v_same, test_path, code_label = "second identical")  # Still creates version!
-#> ✔ Saved [qs2] → /tmp/RtmpRyz6jg/stamp-demo-221e7537805d/data/test.qs2 @ version
-#>   dbfbf44df7c643c2
+#> ✔ Saved [qs2] → /tmp/RtmpICTEPy/stamp-demo-21ce78b056aa/data/test.qs2 @ version
+#>   91a6f41d07fa79fc
 
 # Check: two versions with identical content
 recent_versions <- st_versions(test_path)
 tail(recent_versions[, .(version_id, created_at, content_hash)], 2)
 #>          version_id                  created_at     content_hash
 #>              <char>                      <char>           <char>
-#> 1: 38a5f6a6028541ca 2026-12-08T17:27:05.260369Z 79dca72e45cbb9a2
-#> 2: a6fa1a75adcbfc13 2026-12-08T17:27:05.028075Z 297c00f725c2345d
+#> 1: 547e839a60c7203a 2026-12-08T18:35:42.722402Z 79dca72e45cbb9a2
+#> 2: b1f7b1129a1ae357 2026-12-08T18:35:42.522986Z 297c00f725c2345d
 
 # Reset to default
 st_opts(versioning = "content")
@@ -726,23 +726,23 @@ if (nrow(versions) < 2) {
 versions[, .(version_id, created_at, size_bytes)]
 #>          version_id                  created_at size_bytes
 #>              <char>                      <char>      <num>
-#> 1: dbfbf44df7c643c2 2026-12-08T17:27:08.162648Z        245
-#> 2: 624816c2d81b0e77 2026-12-08T17:27:07.927113Z        245
-#> 3: 8e90ab9389b2a0e1 2026-12-08T17:27:07.538764Z        265
-#> 4: a07f10541091281a 2026-12-08T17:27:06.401628Z        246
-#> 5: 38a5f6a6028541ca 2026-12-08T17:27:05.260369Z        245
-#> 6: a6fa1a75adcbfc13 2026-12-08T17:27:05.028075Z        262
+#> 1: 91a6f41d07fa79fc 2026-12-08T18:35:45.549321Z        245
+#> 2: d348544df42ed818 2026-12-08T18:35:45.317686Z        245
+#> 3: 1a1cca027f9c75e8 2026-12-08T18:35:44.993888Z        265
+#> 4: d17f637c1d8751d3 2026-12-08T18:35:43.860941Z        246
+#> 5: 547e839a60c7203a 2026-12-08T18:35:42.722402Z        245
+#> 6: b1f7b1129a1ae357 2026-12-08T18:35:42.522986Z        262
 
 # Get comprehensive info
 info <- st_info(test_path)
 info$catalog      # Latest version and count
 #> $latest_version_id
-#> [1] "dbfbf44df7c643c2"
+#> [1] "91a6f41d07fa79fc"
 #> 
 #> $n_versions
 #> [1] 6
 info$snapshot_dir # Path to latest snapshot
-#> /tmp/RtmpRyz6jg/stamp-demo-221e7537805d/data/test.qs2/versions/dbfbf44df7c643c2
+#> /tmp/RtmpICTEPy/stamp-demo-21ce78b056aa/data/test.qs2/versions/91a6f41d07fa79fc
 
 # Load a specific historical version (previous), safely
 if (nrow(versions) > 1) {
@@ -753,7 +753,7 @@ if (nrow(versions) > 1) {
     cat("Previous version not available; skipping load.\n")
   }
 }
-#> ✔ Loaded ← data/test.qs2 @ 624816c2d81b0e77
+#> ✔ Loaded ← data/test.qs2 @ d348544df42ed818
 #> [qs2]
 #> 'data.frame':    3 obs. of  1 variable:
 #>  $ x: int  1 2 3

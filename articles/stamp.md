@@ -41,8 +41,8 @@ root_dir <- tempfile("s") |>
 st_init(root = root_dir)
 #> ✔ stamp initialized
 #>   alias: default
-#>   root: /tmp/RtmpSNhjUq/s225c33cfd0d1
-#>   state: /tmp/RtmpSNhjUq/s225c33cfd0d1/.stamp
+#>   root: /tmp/Rtmp7P4G01/s220d41b0dbbd
+#>   state: /tmp/Rtmp7P4G01/s220d41b0dbbd/.stamp
 
 # Helper: list only data files with known extensions to avoid locks/sidecars
 # Returns relative paths from alias root (suitable for st_load)
@@ -153,18 +153,18 @@ for (i in seq_len(nrow(welfare_specs))) {
   )
   welfare_paths[[length(welfare_paths) + 1]] <- fn
 }
-#> ✔ Saved [qs2] → /tmp/RtmpSNhjUq/s225c33cfd0d1/data/welfare/COL_2010.qs2 @
-#>   version bfb76c3b26d3e11f
-#> ✔ Saved [qs2] → /tmp/RtmpSNhjUq/s225c33cfd0d1/data/welfare/COL_2012.qs2 @
-#>   version 213385cf0c2e7264
-#> ✔ Saved [qs2] → /tmp/RtmpSNhjUq/s225c33cfd0d1/data/welfare/MEX_2010.qs2 @
-#>   version 6c122f2de7665f78
-#> ✔ Saved [qs2] → /tmp/RtmpSNhjUq/s225c33cfd0d1/data/welfare/MEX_2015.qs2 @
-#>   version 10fccbe877fdec8f
-#> ✔ Saved [qs2] → /tmp/RtmpSNhjUq/s225c33cfd0d1/data/welfare/PRY_2011.qs2 @
-#>   version 04930d9a6ed4156b
-#> ✔ Saved [qs2] → /tmp/RtmpSNhjUq/s225c33cfd0d1/data/welfare/PRY_2014.qs2 @
-#>   version d28c9bfbe9d3d79e
+#> ✔ Saved [qs2] → /tmp/Rtmp7P4G01/s220d41b0dbbd/data/welfare/COL_2010.qs2 @
+#>   version 0b456eb6a68a6eb2
+#> ✔ Saved [qs2] → /tmp/Rtmp7P4G01/s220d41b0dbbd/data/welfare/COL_2012.qs2 @
+#>   version a6a313bd0c990e4b
+#> ✔ Saved [qs2] → /tmp/Rtmp7P4G01/s220d41b0dbbd/data/welfare/MEX_2010.qs2 @
+#>   version 236b1df16700c00b
+#> ✔ Saved [qs2] → /tmp/Rtmp7P4G01/s220d41b0dbbd/data/welfare/MEX_2015.qs2 @
+#>   version 96ca784505818f83
+#> ✔ Saved [qs2] → /tmp/Rtmp7P4G01/s220d41b0dbbd/data/welfare/PRY_2011.qs2 @
+#>   version ea073a6a2b30ae49
+#> ✔ Saved [qs2] → /tmp/Rtmp7P4G01/s220d41b0dbbd/data/welfare/PRY_2014.qs2 @
+#>   version 0d0fee169fc22d48
 unlist(welfare_paths)
 #> [1] "data/welfare/COL_2010.qs2" "data/welfare/COL_2012.qs2"
 #> [3] "data/welfare/MEX_2010.qs2" "data/welfare/MEX_2015.qs2"
@@ -183,13 +183,13 @@ Inspect one artifact:
 st_info("data/welfare/COL_2010.qs2", alias = NULL)
 #> $sidecar
 #> $sidecar$path
-#> [1] "/tmp/RtmpSNhjUq/s225c33cfd0d1/data/welfare/COL_2010.qs2"
+#> [1] "/tmp/Rtmp7P4G01/s220d41b0dbbd/data/welfare/COL_2010.qs2"
 #> 
 #> $sidecar$format
 #> [1] "qs2"
 #> 
 #> $sidecar$created_at
-#> [1] "2026-12-08T17:27:12.838034Z"
+#> [1] "2026-12-08T18:35:50.069984Z"
 #> 
 #> $sidecar$size_bytes
 #> [1] 4795
@@ -230,14 +230,14 @@ st_info("data/welfare/COL_2010.qs2", alias = NULL)
 #> 
 #> $catalog
 #> $catalog$latest_version_id
-#> [1] "bfb76c3b26d3e11f"
+#> [1] "0b456eb6a68a6eb2"
 #> 
 #> $catalog$n_versions
 #> [1] 1
 #> 
 #> 
 #> $snapshot_dir
-#> /tmp/RtmpSNhjUq/s225c33cfd0d1/data/welfare/COL_2010.qs2/versions/bfb76c3b26d3e11f
+#> /tmp/Rtmp7P4G01/s220d41b0dbbd/data/welfare/COL_2010.qs2/versions/0b456eb6a68a6eb2
 #> 
 #> $parents
 #> list()
@@ -290,8 +290,8 @@ st_save(
   domain = "macro",
   alias = NULL
 )
-#> ✔ Saved [qs2] → /tmp/RtmpSNhjUq/s225c33cfd0d1/data/macro/cpi.qs2 @ version
-#>   f03ec9fa159b243e
+#> ✔ Saved [qs2] → /tmp/Rtmp7P4G01/s220d41b0dbbd/data/macro/cpi.qs2 @ version
+#>   3fc6a0e602cbf2d8
 st_save(
   pop,
   "data/macro/population.qs2",
@@ -299,8 +299,8 @@ st_save(
   domain = "macro",
   alias = NULL
 )
-#> ✔ Saved [qs2] → /tmp/RtmpSNhjUq/s225c33cfd0d1/data/macro/population.qs2 @
-#>   version 24cfa0ec9c895776
+#> ✔ Saved [qs2] → /tmp/Rtmp7P4G01/s220d41b0dbbd/data/macro/population.qs2 @
+#>   version eaf7063317c1ee16
 st_save(
   gdp,
   "data/macro/gdp.qs2",
@@ -308,8 +308,8 @@ st_save(
   domain = "macro",
   alias = NULL
 )
-#> ✔ Saved [qs2] → /tmp/RtmpSNhjUq/s225c33cfd0d1/data/macro/gdp.qs2 @ version
-#>   2ab7c5be4efd7b03
+#> ✔ Saved [qs2] → /tmp/Rtmp7P4G01/s220d41b0dbbd/data/macro/gdp.qs2 @ version
+#>   f1e4e03bd76126d3
 ```
 
 Version listing for CPI:
@@ -319,10 +319,10 @@ Version listing for CPI:
 print(st_versions("data/macro/cpi.qs2", alias = NULL))
 #>          version_id      artifact_id     content_hash code_hash size_bytes
 #>              <char>           <char>           <char>    <char>      <num>
-#> 1: f03ec9fa159b243e d4b1daf0f4c5e27e b678a67494dd3300      <NA>        886
+#> 1: 3fc6a0e602cbf2d8 a6ee7f687ef9e35c b678a67494dd3300      <NA>        886
 #>                     created_at sidecar_format
 #>                         <char>         <char>
-#> 1: 2026-12-08T17:27:13.175449Z           json
+#> 1: 2026-12-08T18:35:50.366415Z           json
 ```
 
 ### 3. Aggregation Function `foo()` and Output Table
@@ -390,15 +390,15 @@ foo <- function() {
 
 # Call foo() to compute summary (empty if no data found)
 summary_table <- foo()
-#> ✔ Loaded [qs2] ← /tmp/RtmpSNhjUq/s225c33cfd0d1/data/welfare/COL_2010.qs2
-#> ✔ Loaded [qs2] ← /tmp/RtmpSNhjUq/s225c33cfd0d1/data/welfare/COL_2012.qs2
-#> ✔ Loaded [qs2] ← /tmp/RtmpSNhjUq/s225c33cfd0d1/data/welfare/MEX_2010.qs2
-#> ✔ Loaded [qs2] ← /tmp/RtmpSNhjUq/s225c33cfd0d1/data/welfare/MEX_2015.qs2
-#> ✔ Loaded [qs2] ← /tmp/RtmpSNhjUq/s225c33cfd0d1/data/welfare/PRY_2011.qs2
-#> ✔ Loaded [qs2] ← /tmp/RtmpSNhjUq/s225c33cfd0d1/data/welfare/PRY_2014.qs2
-#> ✔ Loaded [qs2] ← /tmp/RtmpSNhjUq/s225c33cfd0d1/data/macro/cpi.qs2
-#> ✔ Loaded [qs2] ← /tmp/RtmpSNhjUq/s225c33cfd0d1/data/macro/gdp.qs2
-#> ✔ Loaded [qs2] ← /tmp/RtmpSNhjUq/s225c33cfd0d1/data/macro/population.qs2
+#> ✔ Loaded [qs2] ← /tmp/Rtmp7P4G01/s220d41b0dbbd/data/welfare/COL_2010.qs2
+#> ✔ Loaded [qs2] ← /tmp/Rtmp7P4G01/s220d41b0dbbd/data/welfare/COL_2012.qs2
+#> ✔ Loaded [qs2] ← /tmp/Rtmp7P4G01/s220d41b0dbbd/data/welfare/MEX_2010.qs2
+#> ✔ Loaded [qs2] ← /tmp/Rtmp7P4G01/s220d41b0dbbd/data/welfare/MEX_2015.qs2
+#> ✔ Loaded [qs2] ← /tmp/Rtmp7P4G01/s220d41b0dbbd/data/welfare/PRY_2011.qs2
+#> ✔ Loaded [qs2] ← /tmp/Rtmp7P4G01/s220d41b0dbbd/data/welfare/PRY_2014.qs2
+#> ✔ Loaded [qs2] ← /tmp/Rtmp7P4G01/s220d41b0dbbd/data/macro/cpi.qs2
+#> ✔ Loaded [qs2] ← /tmp/Rtmp7P4G01/s220d41b0dbbd/data/macro/gdp.qs2
+#> ✔ Loaded [qs2] ← /tmp/Rtmp7P4G01/s220d41b0dbbd/data/macro/population.qs2
 if (nrow(summary_table) > 0) {
   head(summary_table)
 } else {
@@ -453,28 +453,28 @@ if (nrow(summary_table) > 0) {
 } else {
   cat("Summary table is empty; skipping save and lineage demo.\n")
 }
-#> ✔ Saved [qs2] → /tmp/RtmpSNhjUq/s225c33cfd0d1/outputs/welfare_summary.qs2 @
-#>   version 6491149671892701
+#> ✔ Saved [qs2] → /tmp/Rtmp7P4G01/s220d41b0dbbd/outputs/welfare_summary.qs2 @
+#>   version 8d300864d81c363e
 #>   level                                                child_path
-#> 1     1 /tmp/RtmpSNhjUq/s225c33cfd0d1/outputs/welfare_summary.qs2
-#> 2     1 /tmp/RtmpSNhjUq/s225c33cfd0d1/outputs/welfare_summary.qs2
-#> 3     1 /tmp/RtmpSNhjUq/s225c33cfd0d1/outputs/welfare_summary.qs2
-#> 4     1 /tmp/RtmpSNhjUq/s225c33cfd0d1/outputs/welfare_summary.qs2
-#> 5     1 /tmp/RtmpSNhjUq/s225c33cfd0d1/outputs/welfare_summary.qs2
-#> 6     1 /tmp/RtmpSNhjUq/s225c33cfd0d1/outputs/welfare_summary.qs2
-#> 7     1 /tmp/RtmpSNhjUq/s225c33cfd0d1/outputs/welfare_summary.qs2
-#> 8     1 /tmp/RtmpSNhjUq/s225c33cfd0d1/outputs/welfare_summary.qs2
-#> 9     1 /tmp/RtmpSNhjUq/s225c33cfd0d1/outputs/welfare_summary.qs2
+#> 1     1 /tmp/Rtmp7P4G01/s220d41b0dbbd/outputs/welfare_summary.qs2
+#> 2     1 /tmp/Rtmp7P4G01/s220d41b0dbbd/outputs/welfare_summary.qs2
+#> 3     1 /tmp/Rtmp7P4G01/s220d41b0dbbd/outputs/welfare_summary.qs2
+#> 4     1 /tmp/Rtmp7P4G01/s220d41b0dbbd/outputs/welfare_summary.qs2
+#> 5     1 /tmp/Rtmp7P4G01/s220d41b0dbbd/outputs/welfare_summary.qs2
+#> 6     1 /tmp/Rtmp7P4G01/s220d41b0dbbd/outputs/welfare_summary.qs2
+#> 7     1 /tmp/Rtmp7P4G01/s220d41b0dbbd/outputs/welfare_summary.qs2
+#> 8     1 /tmp/Rtmp7P4G01/s220d41b0dbbd/outputs/welfare_summary.qs2
+#> 9     1 /tmp/Rtmp7P4G01/s220d41b0dbbd/outputs/welfare_summary.qs2
 #>      child_version
-#> 1 6491149671892701
-#> 2 6491149671892701
-#> 3 6491149671892701
-#> 4 6491149671892701
-#> 5 6491149671892701
-#> 6 6491149671892701
-#> 7 6491149671892701
-#> 8 6491149671892701
-#> 9 6491149671892701
+#> 1 8d300864d81c363e
+#> 2 8d300864d81c363e
+#> 3 8d300864d81c363e
+#> 4 8d300864d81c363e
+#> 5 8d300864d81c363e
+#> 6 8d300864d81c363e
+#> 7 8d300864d81c363e
+#> 8 8d300864d81c363e
+#> 9 8d300864d81c363e
 #>                                                         parent_path
 #> 1 /home/runner/work/stamp/stamp/vignettes/data/welfare/COL_2010.qs2
 #> 2 /home/runner/work/stamp/stamp/vignettes/data/welfare/COL_2012.qs2
@@ -486,15 +486,15 @@ if (nrow(summary_table) > 0) {
 #> 8        /home/runner/work/stamp/stamp/vignettes/data/macro/gdp.qs2
 #> 9 /home/runner/work/stamp/stamp/vignettes/data/macro/population.qs2
 #>     parent_version
-#> 1 bfb76c3b26d3e11f
-#> 2 213385cf0c2e7264
-#> 3 6c122f2de7665f78
-#> 4 10fccbe877fdec8f
-#> 5 04930d9a6ed4156b
-#> 6 d28c9bfbe9d3d79e
-#> 7 f03ec9fa159b243e
-#> 8 2ab7c5be4efd7b03
-#> 9 24cfa0ec9c895776
+#> 1 0b456eb6a68a6eb2
+#> 2 a6a313bd0c990e4b
+#> 3 236b1df16700c00b
+#> 4 96ca784505818f83
+#> 5 ea073a6a2b30ae49
+#> 6 0d0fee169fc22d48
+#> 7 3fc6a0e602cbf2d8
+#> 8 f1e4e03bd76126d3
+#> 9 eaf7063317c1ee16
 ```
 
 Note: to make provenance explicit, pass the producing function as
@@ -589,37 +589,37 @@ if (length(welfare_files) > 0) {
 } else {
   cat("No welfare data to process in bar-and-save example.\n")
 }
-#> ✔ Loaded [qs2] ← /tmp/RtmpSNhjUq/s225c33cfd0d1/data/welfare/COL_2010.qs2
-#> ✔ Loaded [qs2] ← /tmp/RtmpSNhjUq/s225c33cfd0d1/data/welfare/COL_2012.qs2
-#> ✔ Loaded [qs2] ← /tmp/RtmpSNhjUq/s225c33cfd0d1/data/welfare/MEX_2010.qs2
-#> ✔ Loaded [qs2] ← /tmp/RtmpSNhjUq/s225c33cfd0d1/data/welfare/MEX_2015.qs2
-#> ✔ Loaded [qs2] ← /tmp/RtmpSNhjUq/s225c33cfd0d1/data/welfare/PRY_2011.qs2
-#> ✔ Loaded [qs2] ← /tmp/RtmpSNhjUq/s225c33cfd0d1/data/welfare/PRY_2014.qs2
-#> ✔ Loaded [qs2] ← /tmp/RtmpSNhjUq/s225c33cfd0d1/data/macro/cpi.qs2
-#> ✔ Loaded [qs2] ← /tmp/RtmpSNhjUq/s225c33cfd0d1/data/macro/gdp.qs2
-#> ✔ Loaded [qs2] ← /tmp/RtmpSNhjUq/s225c33cfd0d1/data/macro/population.qs2
-#> ✔ Saved [qs2] → /tmp/RtmpSNhjUq/s225c33cfd0d1/outputs/welfare_summary.qs2 @
-#>   version 51c5fca2f6398e54
+#> ✔ Loaded [qs2] ← /tmp/Rtmp7P4G01/s220d41b0dbbd/data/welfare/COL_2010.qs2
+#> ✔ Loaded [qs2] ← /tmp/Rtmp7P4G01/s220d41b0dbbd/data/welfare/COL_2012.qs2
+#> ✔ Loaded [qs2] ← /tmp/Rtmp7P4G01/s220d41b0dbbd/data/welfare/MEX_2010.qs2
+#> ✔ Loaded [qs2] ← /tmp/Rtmp7P4G01/s220d41b0dbbd/data/welfare/MEX_2015.qs2
+#> ✔ Loaded [qs2] ← /tmp/Rtmp7P4G01/s220d41b0dbbd/data/welfare/PRY_2011.qs2
+#> ✔ Loaded [qs2] ← /tmp/Rtmp7P4G01/s220d41b0dbbd/data/welfare/PRY_2014.qs2
+#> ✔ Loaded [qs2] ← /tmp/Rtmp7P4G01/s220d41b0dbbd/data/macro/cpi.qs2
+#> ✔ Loaded [qs2] ← /tmp/Rtmp7P4G01/s220d41b0dbbd/data/macro/gdp.qs2
+#> ✔ Loaded [qs2] ← /tmp/Rtmp7P4G01/s220d41b0dbbd/data/macro/population.qs2
+#> ✔ Saved [qs2] → /tmp/Rtmp7P4G01/s220d41b0dbbd/outputs/welfare_summary.qs2 @
+#>   version 0d943df65940666d
 #>   level                                                child_path
-#> 1     1 /tmp/RtmpSNhjUq/s225c33cfd0d1/outputs/welfare_summary.qs2
-#> 2     1 /tmp/RtmpSNhjUq/s225c33cfd0d1/outputs/welfare_summary.qs2
-#> 3     1 /tmp/RtmpSNhjUq/s225c33cfd0d1/outputs/welfare_summary.qs2
-#> 4     1 /tmp/RtmpSNhjUq/s225c33cfd0d1/outputs/welfare_summary.qs2
-#> 5     1 /tmp/RtmpSNhjUq/s225c33cfd0d1/outputs/welfare_summary.qs2
-#> 6     1 /tmp/RtmpSNhjUq/s225c33cfd0d1/outputs/welfare_summary.qs2
-#> 7     1 /tmp/RtmpSNhjUq/s225c33cfd0d1/outputs/welfare_summary.qs2
-#> 8     1 /tmp/RtmpSNhjUq/s225c33cfd0d1/outputs/welfare_summary.qs2
-#> 9     1 /tmp/RtmpSNhjUq/s225c33cfd0d1/outputs/welfare_summary.qs2
+#> 1     1 /tmp/Rtmp7P4G01/s220d41b0dbbd/outputs/welfare_summary.qs2
+#> 2     1 /tmp/Rtmp7P4G01/s220d41b0dbbd/outputs/welfare_summary.qs2
+#> 3     1 /tmp/Rtmp7P4G01/s220d41b0dbbd/outputs/welfare_summary.qs2
+#> 4     1 /tmp/Rtmp7P4G01/s220d41b0dbbd/outputs/welfare_summary.qs2
+#> 5     1 /tmp/Rtmp7P4G01/s220d41b0dbbd/outputs/welfare_summary.qs2
+#> 6     1 /tmp/Rtmp7P4G01/s220d41b0dbbd/outputs/welfare_summary.qs2
+#> 7     1 /tmp/Rtmp7P4G01/s220d41b0dbbd/outputs/welfare_summary.qs2
+#> 8     1 /tmp/Rtmp7P4G01/s220d41b0dbbd/outputs/welfare_summary.qs2
+#> 9     1 /tmp/Rtmp7P4G01/s220d41b0dbbd/outputs/welfare_summary.qs2
 #>      child_version
-#> 1 51c5fca2f6398e54
-#> 2 51c5fca2f6398e54
-#> 3 51c5fca2f6398e54
-#> 4 51c5fca2f6398e54
-#> 5 51c5fca2f6398e54
-#> 6 51c5fca2f6398e54
-#> 7 51c5fca2f6398e54
-#> 8 51c5fca2f6398e54
-#> 9 51c5fca2f6398e54
+#> 1 0d943df65940666d
+#> 2 0d943df65940666d
+#> 3 0d943df65940666d
+#> 4 0d943df65940666d
+#> 5 0d943df65940666d
+#> 6 0d943df65940666d
+#> 7 0d943df65940666d
+#> 8 0d943df65940666d
+#> 9 0d943df65940666d
 #>                                                         parent_path
 #> 1 /home/runner/work/stamp/stamp/vignettes/data/welfare/COL_2010.qs2
 #> 2 /home/runner/work/stamp/stamp/vignettes/data/welfare/COL_2012.qs2
@@ -631,15 +631,15 @@ if (length(welfare_files) > 0) {
 #> 8        /home/runner/work/stamp/stamp/vignettes/data/macro/gdp.qs2
 #> 9 /home/runner/work/stamp/stamp/vignettes/data/macro/population.qs2
 #>     parent_version
-#> 1 bfb76c3b26d3e11f
-#> 2 213385cf0c2e7264
-#> 3 6c122f2de7665f78
-#> 4 10fccbe877fdec8f
-#> 5 04930d9a6ed4156b
-#> 6 d28c9bfbe9d3d79e
-#> 7 f03ec9fa159b243e
-#> 8 2ab7c5be4efd7b03
-#> 9 24cfa0ec9c895776
+#> 1 0b456eb6a68a6eb2
+#> 2 a6a313bd0c990e4b
+#> 3 236b1df16700c00b
+#> 4 96ca784505818f83
+#> 5 ea073a6a2b30ae49
+#> 6 0d0fee169fc22d48
+#> 7 3fc6a0e602cbf2d8
+#> 8 f1e4e03bd76126d3
+#> 9 eaf7063317c1ee16
 ```
 
 Handling multiple function dependencies
@@ -673,21 +673,21 @@ version and stale downstream artifact.
 
 cpi2 <- st_load("data/macro/cpi.qs2", alias = NULL)
 #> ✔ Loaded [qs2] ←
-#> /tmp/RtmpSNhjUq/s225c33cfd0d1/data/macro/cpi.qs2
+#> /tmp/Rtmp7P4G01/s220d41b0dbbd/data/macro/cpi.qs2
 cpi2[country == "COL" & year == 2012, cpi := cpi * 1.05] # 5% adjustment
 st_save(cpi2, "data/macro/cpi.qs2", alias = NULL) # new version recorded
-#> ✔ Saved [qs2] → /tmp/RtmpSNhjUq/s225c33cfd0d1/data/macro/cpi.qs2 @ version
-#>   2bb6f82d314cd32a
+#> ✔ Saved [qs2] → /tmp/Rtmp7P4G01/s220d41b0dbbd/data/macro/cpi.qs2 @ version
+#>   74dd11bd48e34e1d
 st_versions("data/macro/cpi.qs2", alias = NULL)[1:3]
 #>          version_id      artifact_id     content_hash code_hash size_bytes
 #>              <char>           <char>           <char>    <char>      <num>
-#> 1: 2bb6f82d314cd32a d4b1daf0f4c5e27e c19cc5c65b5774c0      <NA>        897
-#> 2: f03ec9fa159b243e d4b1daf0f4c5e27e b678a67494dd3300      <NA>        886
+#> 1: 74dd11bd48e34e1d a6ee7f687ef9e35c c19cc5c65b5774c0      <NA>        897
+#> 2: 3fc6a0e602cbf2d8 a6ee7f687ef9e35c b678a67494dd3300      <NA>        886
 #> 3:             <NA>             <NA>             <NA>      <NA>         NA
 #>                     created_at sidecar_format
 #>                         <char>         <char>
-#> 1: 2026-12-08T17:27:13.966251Z           json
-#> 2: 2026-12-08T17:27:13.175449Z           json
+#> 1: 2026-12-08T18:35:51.152586Z           json
+#> 2: 2026-12-08T18:35:50.366415Z           json
 #> 3:                        <NA>           <NA>
 st_is_stale("outputs/welfare_summary.qs2") # should be TRUE
 #> [1] TRUE
@@ -793,7 +793,7 @@ st_register_builder(summary_path, function(path, parents) {
   )
 })
 #> ✔ Registered builder for
-#>   /tmp/RtmpSNhjUq/s225c33cfd0d1/outputs/welfare_summary.qs2 (default)
+#>   /tmp/Rtmp7P4G01/s220d41b0dbbd/outputs/welfare_summary.qs2 (default)
 ```
 
 Inspect the plan before running it:
@@ -807,7 +807,7 @@ plan <- st_plan_rebuild(
 )
 print(plan)
 #>   level                        path         reason latest_version_before
-#> 1     0 outputs/welfare_summary.qs2 parent_changed      51c5fca2f6398e54
+#> 1     0 outputs/welfare_summary.qs2 parent_changed      0d943df65940666d
 ```
 
 Run the plan to execute the builders and record new versions:
@@ -819,7 +819,7 @@ st_rebuild(plan)
 #>   • outputs/welfare_summary.qs2 (parent_changed)
 #> Warning: FAILED: ✖ Absolute path
 #> /home/runner/work/stamp/stamp/vignettes/data/welfare/COL_2010.qs2 is not under
-#> alias root. ℹ Alias "default" root: /tmp/RtmpSNhjUq/s225c33cfd0d1 ℹ Provide a
+#> alias root. ℹ Alias "default" root: /tmp/Rtmp7P4G01/s220d41b0dbbd ℹ Provide a
 #> relative path or an absolute path under the alias root.
 #> ✔ Rebuild summary
 #>   failed 1
@@ -839,7 +839,7 @@ st_register_builder(summary_path, function(path, parents) {
   list(x = foo(), code = foo, code_label = "aggregate_welfare")
 })
 #> ✔ Registered builder for
-#>   /tmp/RtmpSNhjUq/s225c33cfd0d1/outputs/welfare_summary.qs2 (default)
+#>   /tmp/Rtmp7P4G01/s220d41b0dbbd/outputs/welfare_summary.qs2 (default)
 
 plan <- st_plan_rebuild(
   targets = "outputs/welfare_summary.qs2",
@@ -848,45 +848,45 @@ plan <- st_plan_rebuild(
 )
 plan
 #>   level                        path         reason latest_version_before
-#> 1     0 outputs/welfare_summary.qs2 parent_changed      51c5fca2f6398e54
+#> 1     0 outputs/welfare_summary.qs2 parent_changed      0d943df65940666d
 st_rebuild(plan)
 #> ✔ Rebuild level 0: 1 artifact
 #>   • outputs/welfare_summary.qs2 (parent_changed)
-#> ✔ Loaded [qs2] ← /tmp/RtmpSNhjUq/s225c33cfd0d1/data/welfare/COL_2010.qs2
-#> ✔ Loaded [qs2] ← /tmp/RtmpSNhjUq/s225c33cfd0d1/data/welfare/COL_2012.qs2
-#> ✔ Loaded [qs2] ← /tmp/RtmpSNhjUq/s225c33cfd0d1/data/welfare/MEX_2010.qs2
-#> ✔ Loaded [qs2] ← /tmp/RtmpSNhjUq/s225c33cfd0d1/data/welfare/MEX_2015.qs2
-#> ✔ Loaded [qs2] ← /tmp/RtmpSNhjUq/s225c33cfd0d1/data/welfare/PRY_2011.qs2
-#> ✔ Loaded [qs2] ← /tmp/RtmpSNhjUq/s225c33cfd0d1/data/welfare/PRY_2014.qs2
-#> ✔ Loaded [qs2] ← /tmp/RtmpSNhjUq/s225c33cfd0d1/data/macro/cpi.qs2
-#> ✔ Loaded [qs2] ← /tmp/RtmpSNhjUq/s225c33cfd0d1/data/macro/gdp.qs2
-#> ✔ Loaded [qs2] ← /tmp/RtmpSNhjUq/s225c33cfd0d1/data/macro/population.qs2
-#> ✔ Saved [qs2] → /tmp/RtmpSNhjUq/s225c33cfd0d1/outputs/welfare_summary.qs2 @
-#>   version 7d7913143c18e64d
-#> OK @ version 7d7913143c18e64d
+#> ✔ Loaded [qs2] ← /tmp/Rtmp7P4G01/s220d41b0dbbd/data/welfare/COL_2010.qs2
+#> ✔ Loaded [qs2] ← /tmp/Rtmp7P4G01/s220d41b0dbbd/data/welfare/COL_2012.qs2
+#> ✔ Loaded [qs2] ← /tmp/Rtmp7P4G01/s220d41b0dbbd/data/welfare/MEX_2010.qs2
+#> ✔ Loaded [qs2] ← /tmp/Rtmp7P4G01/s220d41b0dbbd/data/welfare/MEX_2015.qs2
+#> ✔ Loaded [qs2] ← /tmp/Rtmp7P4G01/s220d41b0dbbd/data/welfare/PRY_2011.qs2
+#> ✔ Loaded [qs2] ← /tmp/Rtmp7P4G01/s220d41b0dbbd/data/welfare/PRY_2014.qs2
+#> ✔ Loaded [qs2] ← /tmp/Rtmp7P4G01/s220d41b0dbbd/data/macro/cpi.qs2
+#> ✔ Loaded [qs2] ← /tmp/Rtmp7P4G01/s220d41b0dbbd/data/macro/gdp.qs2
+#> ✔ Loaded [qs2] ← /tmp/Rtmp7P4G01/s220d41b0dbbd/data/macro/population.qs2
+#> ✔ Saved [qs2] → /tmp/Rtmp7P4G01/s220d41b0dbbd/outputs/welfare_summary.qs2 @
+#>   version 4aef481aa03a8605
+#> OK @ version 4aef481aa03a8605
 #> ✔ Rebuild summary
 #>   built 1
 st_lineage("outputs/welfare_summary.qs2", depth = 1, alias = NULL)
 #>   level                                                child_path
-#> 1     1 /tmp/RtmpSNhjUq/s225c33cfd0d1/outputs/welfare_summary.qs2
-#> 2     1 /tmp/RtmpSNhjUq/s225c33cfd0d1/outputs/welfare_summary.qs2
-#> 3     1 /tmp/RtmpSNhjUq/s225c33cfd0d1/outputs/welfare_summary.qs2
-#> 4     1 /tmp/RtmpSNhjUq/s225c33cfd0d1/outputs/welfare_summary.qs2
-#> 5     1 /tmp/RtmpSNhjUq/s225c33cfd0d1/outputs/welfare_summary.qs2
-#> 6     1 /tmp/RtmpSNhjUq/s225c33cfd0d1/outputs/welfare_summary.qs2
-#> 7     1 /tmp/RtmpSNhjUq/s225c33cfd0d1/outputs/welfare_summary.qs2
-#> 8     1 /tmp/RtmpSNhjUq/s225c33cfd0d1/outputs/welfare_summary.qs2
-#> 9     1 /tmp/RtmpSNhjUq/s225c33cfd0d1/outputs/welfare_summary.qs2
+#> 1     1 /tmp/Rtmp7P4G01/s220d41b0dbbd/outputs/welfare_summary.qs2
+#> 2     1 /tmp/Rtmp7P4G01/s220d41b0dbbd/outputs/welfare_summary.qs2
+#> 3     1 /tmp/Rtmp7P4G01/s220d41b0dbbd/outputs/welfare_summary.qs2
+#> 4     1 /tmp/Rtmp7P4G01/s220d41b0dbbd/outputs/welfare_summary.qs2
+#> 5     1 /tmp/Rtmp7P4G01/s220d41b0dbbd/outputs/welfare_summary.qs2
+#> 6     1 /tmp/Rtmp7P4G01/s220d41b0dbbd/outputs/welfare_summary.qs2
+#> 7     1 /tmp/Rtmp7P4G01/s220d41b0dbbd/outputs/welfare_summary.qs2
+#> 8     1 /tmp/Rtmp7P4G01/s220d41b0dbbd/outputs/welfare_summary.qs2
+#> 9     1 /tmp/Rtmp7P4G01/s220d41b0dbbd/outputs/welfare_summary.qs2
 #>      child_version
-#> 1 7d7913143c18e64d
-#> 2 7d7913143c18e64d
-#> 3 7d7913143c18e64d
-#> 4 7d7913143c18e64d
-#> 5 7d7913143c18e64d
-#> 6 7d7913143c18e64d
-#> 7 7d7913143c18e64d
-#> 8 7d7913143c18e64d
-#> 9 7d7913143c18e64d
+#> 1 4aef481aa03a8605
+#> 2 4aef481aa03a8605
+#> 3 4aef481aa03a8605
+#> 4 4aef481aa03a8605
+#> 5 4aef481aa03a8605
+#> 6 4aef481aa03a8605
+#> 7 4aef481aa03a8605
+#> 8 4aef481aa03a8605
+#> 9 4aef481aa03a8605
 #>                                                         parent_path
 #> 1 /home/runner/work/stamp/stamp/vignettes/data/welfare/COL_2010.qs2
 #> 2 /home/runner/work/stamp/stamp/vignettes/data/welfare/COL_2012.qs2
@@ -898,15 +898,15 @@ st_lineage("outputs/welfare_summary.qs2", depth = 1, alias = NULL)
 #> 8        /home/runner/work/stamp/stamp/vignettes/data/macro/gdp.qs2
 #> 9 /home/runner/work/stamp/stamp/vignettes/data/macro/population.qs2
 #>     parent_version
-#> 1 bfb76c3b26d3e11f
-#> 2 213385cf0c2e7264
-#> 3 6c122f2de7665f78
-#> 4 10fccbe877fdec8f
-#> 5 04930d9a6ed4156b
-#> 6 d28c9bfbe9d3d79e
-#> 7 2bb6f82d314cd32a
-#> 8 2ab7c5be4efd7b03
-#> 9 24cfa0ec9c895776
+#> 1 0b456eb6a68a6eb2
+#> 2 a6a313bd0c990e4b
+#> 3 236b1df16700c00b
+#> 4 96ca784505818f83
+#> 5 ea073a6a2b30ae49
+#> 6 0d0fee169fc22d48
+#> 7 74dd11bd48e34e1d
+#> 8 f1e4e03bd76126d3
+#> 9 eaf7063317c1ee16
 ```
 
 ### 5. Add New Data (ARG 2015 Welfare)
@@ -924,8 +924,8 @@ st_save(
   domain = "welfare",
   alias = NULL
 )
-#> ✔ Saved [qs2] → /tmp/RtmpSNhjUq/s225c33cfd0d1/data/welfare/ARG_2015.qs2 @
-#>   version 93da5227adccacef
+#> ✔ Saved [qs2] → /tmp/Rtmp7P4G01/s220d41b0dbbd/data/welfare/ARG_2015.qs2 @
+#>   version 919ccb2eea2842e4
 
 # Only recompute and save summary if we have welfare data
 if (length(data_files("data/welfare")) > 0 && nrow(summary_table) > 0) {
@@ -955,19 +955,19 @@ if (length(data_files("data/welfare")) > 0 && nrow(summary_table) > 0) {
 } else {
   cat("Insufficient data to recompute summary.\n")
 }
-#> ✔ Loaded [qs2] ← /tmp/RtmpSNhjUq/s225c33cfd0d1/data/welfare/ARG_2015.qs2
-#> ✔ Loaded [qs2] ← /tmp/RtmpSNhjUq/s225c33cfd0d1/data/welfare/COL_2010.qs2
-#> ✔ Loaded [qs2] ← /tmp/RtmpSNhjUq/s225c33cfd0d1/data/welfare/COL_2012.qs2
-#> ✔ Loaded [qs2] ← /tmp/RtmpSNhjUq/s225c33cfd0d1/data/welfare/MEX_2010.qs2
-#> ✔ Loaded [qs2] ← /tmp/RtmpSNhjUq/s225c33cfd0d1/data/welfare/MEX_2015.qs2
-#> ✔ Loaded [qs2] ← /tmp/RtmpSNhjUq/s225c33cfd0d1/data/welfare/PRY_2011.qs2
-#> ✔ Loaded [qs2] ← /tmp/RtmpSNhjUq/s225c33cfd0d1/data/welfare/PRY_2014.qs2
-#> ✔ Loaded [qs2] ← /tmp/RtmpSNhjUq/s225c33cfd0d1/data/macro/cpi.qs2
-#> ✔ Loaded [qs2] ← /tmp/RtmpSNhjUq/s225c33cfd0d1/data/macro/gdp.qs2
-#> ✔ Loaded [qs2] ← /tmp/RtmpSNhjUq/s225c33cfd0d1/data/macro/population.qs2
-#> ✔ Saved [qs2] → /tmp/RtmpSNhjUq/s225c33cfd0d1/outputs/welfare_summary.qs2 @
-#>   version 057a3691edcaa7d8
-#> ✔ Loaded [qs2] ← /tmp/RtmpSNhjUq/s225c33cfd0d1/outputs/welfare_summary.qs2
+#> ✔ Loaded [qs2] ← /tmp/Rtmp7P4G01/s220d41b0dbbd/data/welfare/ARG_2015.qs2
+#> ✔ Loaded [qs2] ← /tmp/Rtmp7P4G01/s220d41b0dbbd/data/welfare/COL_2010.qs2
+#> ✔ Loaded [qs2] ← /tmp/Rtmp7P4G01/s220d41b0dbbd/data/welfare/COL_2012.qs2
+#> ✔ Loaded [qs2] ← /tmp/Rtmp7P4G01/s220d41b0dbbd/data/welfare/MEX_2010.qs2
+#> ✔ Loaded [qs2] ← /tmp/Rtmp7P4G01/s220d41b0dbbd/data/welfare/MEX_2015.qs2
+#> ✔ Loaded [qs2] ← /tmp/Rtmp7P4G01/s220d41b0dbbd/data/welfare/PRY_2011.qs2
+#> ✔ Loaded [qs2] ← /tmp/Rtmp7P4G01/s220d41b0dbbd/data/welfare/PRY_2014.qs2
+#> ✔ Loaded [qs2] ← /tmp/Rtmp7P4G01/s220d41b0dbbd/data/macro/cpi.qs2
+#> ✔ Loaded [qs2] ← /tmp/Rtmp7P4G01/s220d41b0dbbd/data/macro/gdp.qs2
+#> ✔ Loaded [qs2] ← /tmp/Rtmp7P4G01/s220d41b0dbbd/data/macro/population.qs2
+#> ✔ Saved [qs2] → /tmp/Rtmp7P4G01/s220d41b0dbbd/outputs/welfare_summary.qs2 @
+#>   version 158fe17887359018
+#> ✔ Loaded [qs2] ← /tmp/Rtmp7P4G01/s220d41b0dbbd/outputs/welfare_summary.qs2
 #> Key: <country, year>
 #>    country  year reporting_level welfare_mean welfare_median welfare_sd
 #>     <char> <int>          <char>        <num>          <num>      <num>
@@ -1002,27 +1002,27 @@ Explore lineage further:
 
 st_lineage("outputs/welfare_summary.qs2", depth = 2, alias = NULL)[1:10, ]
 #>    level                                                child_path
-#> 1      1 /tmp/RtmpSNhjUq/s225c33cfd0d1/outputs/welfare_summary.qs2
-#> 2      1 /tmp/RtmpSNhjUq/s225c33cfd0d1/outputs/welfare_summary.qs2
-#> 3      1 /tmp/RtmpSNhjUq/s225c33cfd0d1/outputs/welfare_summary.qs2
-#> 4      1 /tmp/RtmpSNhjUq/s225c33cfd0d1/outputs/welfare_summary.qs2
-#> 5      1 /tmp/RtmpSNhjUq/s225c33cfd0d1/outputs/welfare_summary.qs2
-#> 6      1 /tmp/RtmpSNhjUq/s225c33cfd0d1/outputs/welfare_summary.qs2
-#> 7      1 /tmp/RtmpSNhjUq/s225c33cfd0d1/outputs/welfare_summary.qs2
-#> 8      1 /tmp/RtmpSNhjUq/s225c33cfd0d1/outputs/welfare_summary.qs2
-#> 9      1 /tmp/RtmpSNhjUq/s225c33cfd0d1/outputs/welfare_summary.qs2
-#> 10     1 /tmp/RtmpSNhjUq/s225c33cfd0d1/outputs/welfare_summary.qs2
+#> 1      1 /tmp/Rtmp7P4G01/s220d41b0dbbd/outputs/welfare_summary.qs2
+#> 2      1 /tmp/Rtmp7P4G01/s220d41b0dbbd/outputs/welfare_summary.qs2
+#> 3      1 /tmp/Rtmp7P4G01/s220d41b0dbbd/outputs/welfare_summary.qs2
+#> 4      1 /tmp/Rtmp7P4G01/s220d41b0dbbd/outputs/welfare_summary.qs2
+#> 5      1 /tmp/Rtmp7P4G01/s220d41b0dbbd/outputs/welfare_summary.qs2
+#> 6      1 /tmp/Rtmp7P4G01/s220d41b0dbbd/outputs/welfare_summary.qs2
+#> 7      1 /tmp/Rtmp7P4G01/s220d41b0dbbd/outputs/welfare_summary.qs2
+#> 8      1 /tmp/Rtmp7P4G01/s220d41b0dbbd/outputs/welfare_summary.qs2
+#> 9      1 /tmp/Rtmp7P4G01/s220d41b0dbbd/outputs/welfare_summary.qs2
+#> 10     1 /tmp/Rtmp7P4G01/s220d41b0dbbd/outputs/welfare_summary.qs2
 #>       child_version
-#> 1  057a3691edcaa7d8
-#> 2  057a3691edcaa7d8
-#> 3  057a3691edcaa7d8
-#> 4  057a3691edcaa7d8
-#> 5  057a3691edcaa7d8
-#> 6  057a3691edcaa7d8
-#> 7  057a3691edcaa7d8
-#> 8  057a3691edcaa7d8
-#> 9  057a3691edcaa7d8
-#> 10 057a3691edcaa7d8
+#> 1  158fe17887359018
+#> 2  158fe17887359018
+#> 3  158fe17887359018
+#> 4  158fe17887359018
+#> 5  158fe17887359018
+#> 6  158fe17887359018
+#> 7  158fe17887359018
+#> 8  158fe17887359018
+#> 9  158fe17887359018
+#> 10 158fe17887359018
 #>                                                          parent_path
 #> 1  /home/runner/work/stamp/stamp/vignettes/data/welfare/ARG_2015.qs2
 #> 2  /home/runner/work/stamp/stamp/vignettes/data/welfare/COL_2010.qs2
@@ -1035,14 +1035,14 @@ st_lineage("outputs/welfare_summary.qs2", depth = 2, alias = NULL)[1:10, ]
 #> 9         /home/runner/work/stamp/stamp/vignettes/data/macro/gdp.qs2
 #> 10 /home/runner/work/stamp/stamp/vignettes/data/macro/population.qs2
 #>      parent_version
-#> 1  93da5227adccacef
-#> 2  bfb76c3b26d3e11f
-#> 3  213385cf0c2e7264
-#> 4  6c122f2de7665f78
-#> 5  10fccbe877fdec8f
-#> 6  04930d9a6ed4156b
-#> 7  d28c9bfbe9d3d79e
-#> 8  2bb6f82d314cd32a
-#> 9  2ab7c5be4efd7b03
-#> 10 24cfa0ec9c895776
+#> 1  919ccb2eea2842e4
+#> 2  0b456eb6a68a6eb2
+#> 3  a6a313bd0c990e4b
+#> 4  236b1df16700c00b
+#> 5  96ca784505818f83
+#> 6  ea073a6a2b30ae49
+#> 7  0d0fee169fc22d48
+#> 8  74dd11bd48e34e1d
+#> 9  f1e4e03bd76126d3
+#> 10 eaf7063317c1ee16
 ```

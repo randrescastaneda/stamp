@@ -68,7 +68,7 @@
       <h1>Version Retention, Pruning, and Table Metadata</h1>
             
       
-      <small class="dont-index">Source: <a href="https://github.com/randrescastaneda/stamp/blob/v0.1.1/vignettes/version_retention_prune.Rmd" class="external-link"><code>vignettes/version_retention_prune.Rmd</code></a></small>
+      <small class="dont-index">Source: <a href="https://github.com/randrescastaneda/stamp/blob/master/vignettes/version_retention_prune.Rmd" class="external-link"><code>vignettes/version_retention_prune.Rmd</code></a></small>
       <div class="d-none name"><code>version_retention_prune.Rmd</code></div>
     </div>
 
@@ -142,8 +142,8 @@ explicitly.</p>
 <span><span class="fu"><a href="../reference/st_init.html">st_init</a></span><span class="op">(</span><span class="va">root</span><span class="op">)</span></span></code></pre></div>
 <pre><code><span><span class="co">## <span style="color: #00BB00;">✔</span> stamp initialized</span></span>
 <span><span class="co">##   alias: default</span></span>
-<span><span class="co">##   root: /tmp/Rtmp5NAsdG/stamp-retention-22cff32a536</span></span>
-<span><span class="co">##   state: /tmp/Rtmp5NAsdG/stamp-retention-22cff32a536/.stamp</span></span></code></pre>
+<span><span class="co">##   root: /tmp/RtmpQw2pqU/stamp-retention-227f2bc89a23</span></span>
+<span><span class="co">##   state: /tmp/RtmpQw2pqU/stamp-retention-227f2bc89a23/.stamp</span></span></code></pre>
 <p>We’ll create a few artifacts and multiple versions to demonstrate
 pruning:</p>
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
@@ -166,28 +166,28 @@ pruning:</p>
 <span><span class="co">##   retain_versions = <span style="color: #0000BB;">"Inf"</span></span></span></code></pre>
 <div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/st_save.html">st_save</a></span><span class="op">(</span><span class="va">xA1</span>, <span class="va">pA</span>, code <span class="op">=</span> <span class="kw">function</span><span class="op">(</span><span class="va">z</span><span class="op">)</span> <span class="va">z</span>, alias <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
-<pre><code><span><span class="co">## <span style="color: #00BB00;">✔</span> Saved [<span style="color: #00BB00;">qs2</span>] → <span style="color: #0000BB;">/tmp/Rtmp5NAsdG/stamp-retention-22cff32a536/A.qs</span> @ version</span></span>
-<span><span class="co">##   <span style="color: #00BB00;">e47e82f2a55c3dc6</span></span></span></code></pre>
+<pre><code><span><span class="co">## <span style="color: #00BB00;">✔</span> Saved [<span style="color: #00BB00;">qs2</span>] → <span style="color: #0000BB;">/tmp/RtmpQw2pqU/stamp-retention-227f2bc89a23/A.qs</span> @ version</span></span>
+<span><span class="co">##   <span style="color: #00BB00;">607ba415dac7ba13</span></span></span></code></pre>
 <div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/st_save.html">st_save</a></span><span class="op">(</span><span class="va">xA2</span>, <span class="va">pA</span>, code <span class="op">=</span> <span class="kw">function</span><span class="op">(</span><span class="va">z</span><span class="op">)</span> <span class="va">z</span>, alias <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
-<pre><code><span><span class="co">## <span style="color: #00BB00;">✔</span> Saved [<span style="color: #00BB00;">qs2</span>] → <span style="color: #0000BB;">/tmp/Rtmp5NAsdG/stamp-retention-22cff32a536/A.qs</span> @ version</span></span>
-<span><span class="co">##   <span style="color: #00BB00;">9802b28176d19f38</span></span></span></code></pre>
+<pre><code><span><span class="co">## <span style="color: #00BB00;">✔</span> Saved [<span style="color: #00BB00;">qs2</span>] → <span style="color: #0000BB;">/tmp/RtmpQw2pqU/stamp-retention-227f2bc89a23/A.qs</span> @ version</span></span>
+<span><span class="co">##   <span style="color: #00BB00;">d03b4b462ff13223</span></span></span></code></pre>
 <div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/st_save.html">st_save</a></span><span class="op">(</span><span class="va">xA3</span>, <span class="va">pA</span>, code <span class="op">=</span> <span class="kw">function</span><span class="op">(</span><span class="va">z</span><span class="op">)</span> <span class="va">z</span>, alias <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
-<pre><code><span><span class="co">## <span style="color: #00BB00;">✔</span> Saved [<span style="color: #00BB00;">qs2</span>] → <span style="color: #0000BB;">/tmp/Rtmp5NAsdG/stamp-retention-22cff32a536/A.qs</span> @ version</span></span>
-<span><span class="co">##   <span style="color: #00BB00;">ee1f9cbea3461d19</span></span></span></code></pre>
+<pre><code><span><span class="co">## <span style="color: #00BB00;">✔</span> Saved [<span style="color: #00BB00;">qs2</span>] → <span style="color: #0000BB;">/tmp/RtmpQw2pqU/stamp-retention-227f2bc89a23/A.qs</span> @ version</span></span>
+<span><span class="co">##   <span style="color: #00BB00;">ff57bc323c263294</span></span></span></code></pre>
 <div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/st_save.html">st_save</a></span><span class="op">(</span><span class="va">xB1</span>, <span class="va">pB</span>, code <span class="op">=</span> <span class="kw">function</span><span class="op">(</span><span class="va">z</span><span class="op">)</span> <span class="va">z</span>, alias <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
-<pre><code><span><span class="co">## <span style="color: #00BB00;">✔</span> Saved [<span style="color: #00BB00;">qs2</span>] → <span style="color: #0000BB;">/tmp/Rtmp5NAsdG/stamp-retention-22cff32a536/B.qs</span> @ version</span></span>
-<span><span class="co">##   <span style="color: #00BB00;">55d776fe0435deba</span></span></span></code></pre>
+<pre><code><span><span class="co">## <span style="color: #00BB00;">✔</span> Saved [<span style="color: #00BB00;">qs2</span>] → <span style="color: #0000BB;">/tmp/RtmpQw2pqU/stamp-retention-227f2bc89a23/B.qs</span> @ version</span></span>
+<span><span class="co">##   <span style="color: #00BB00;">254d709a9898ec9a</span></span></span></code></pre>
 <div class="sourceCode" id="cb14"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/st_save.html">st_save</a></span><span class="op">(</span><span class="va">xB2</span>, <span class="va">pB</span>, code <span class="op">=</span> <span class="kw">function</span><span class="op">(</span><span class="va">z</span><span class="op">)</span> <span class="va">z</span>, alias <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
-<pre><code><span><span class="co">## <span style="color: #00BB00;">✔</span> Saved [<span style="color: #00BB00;">qs2</span>] → <span style="color: #0000BB;">/tmp/Rtmp5NAsdG/stamp-retention-22cff32a536/B.qs</span> @ version</span></span>
-<span><span class="co">##   <span style="color: #00BB00;">b6661a5fed08eb8c</span></span></span></code></pre>
+<pre><code><span><span class="co">## <span style="color: #00BB00;">✔</span> Saved [<span style="color: #00BB00;">qs2</span>] → <span style="color: #0000BB;">/tmp/RtmpQw2pqU/stamp-retention-227f2bc89a23/B.qs</span> @ version</span></span>
+<span><span class="co">##   <span style="color: #00BB00;">ab460f0f01a85589</span></span></span></code></pre>
 <div class="sourceCode" id="cb16"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/st_save.html">st_save</a></span><span class="op">(</span><span class="va">xC1</span>, <span class="va">pC</span>, code <span class="op">=</span> <span class="kw">function</span><span class="op">(</span><span class="va">z</span><span class="op">)</span> <span class="va">z</span>, alias <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
-<pre><code><span><span class="co">## <span style="color: #00BB00;">✔</span> Saved [<span style="color: #00BB00;">qs2</span>] → <span style="color: #0000BB;">/tmp/Rtmp5NAsdG/stamp-retention-22cff32a536/C.qs</span> @ version</span></span>
-<span><span class="co">##   <span style="color: #00BB00;">abdd73dd244b30c1</span></span></span></code></pre>
+<pre><code><span><span class="co">## <span style="color: #00BB00;">✔</span> Saved [<span style="color: #00BB00;">qs2</span>] → <span style="color: #0000BB;">/tmp/RtmpQw2pqU/stamp-retention-227f2bc89a23/C.qs</span> @ version</span></span>
+<span><span class="co">##   <span style="color: #00BB00;">89c9e1cb79bfb539</span></span></span></code></pre>
 <p>Inspect store &amp; catalog:</p>
 <div class="sourceCode" id="cb18"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># Show version directories for each artifact (now stored per-artifact)</span></span>
@@ -204,32 +204,32 @@ pruning:</p>
 <span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="fu"><a href="../reference/st_versions.html">st_versions</a></span><span class="op">(</span><span class="va">pA</span>, alias <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 <pre><code><span><span class="co">##          version_id      artifact_id     content_hash        code_hash</span></span>
 <span><span class="co">##              &lt;char&gt;           &lt;char&gt;           &lt;char&gt;           &lt;char&gt;</span></span>
-<span><span class="co">## 1: ee1f9cbea3461d19 21c3eb775c61a066 c9013165cc863a51 488e8fa49c740261</span></span>
-<span><span class="co">## 2: 9802b28176d19f38 21c3eb775c61a066 84993efe38ccb7b3 488e8fa49c740261</span></span>
-<span><span class="co">## 3: e47e82f2a55c3dc6 21c3eb775c61a066 62ba8debaab06c1c 488e8fa49c740261</span></span>
+<span><span class="co">## 1: ff57bc323c263294 c282a2cff97aebc8 c9013165cc863a51 488e8fa49c740261</span></span>
+<span><span class="co">## 2: d03b4b462ff13223 c282a2cff97aebc8 84993efe38ccb7b3 488e8fa49c740261</span></span>
+<span><span class="co">## 3: 607ba415dac7ba13 c282a2cff97aebc8 62ba8debaab06c1c 488e8fa49c740261</span></span>
 <span><span class="co">##    size_bytes                  created_at sidecar_format</span></span>
 <span><span class="co">##         &lt;num&gt;                      &lt;char&gt;         &lt;char&gt;</span></span>
-<span><span class="co">## 1:        244 2026-12-08T17:27:19.897274Z           json</span></span>
-<span><span class="co">## 2:        244 2026-12-08T17:27:19.858202Z           json</span></span>
-<span><span class="co">## 3:        245 2026-12-08T17:27:19.807863Z           json</span></span></code></pre>
+<span><span class="co">## 1:        244 2026-12-08T18:35:56.727295Z           json</span></span>
+<span><span class="co">## 2:        244 2026-12-08T18:35:56.688333Z           json</span></span>
+<span><span class="co">## 3:        245 2026-12-08T18:35:56.636441Z           json</span></span></code></pre>
 <div class="sourceCode" id="cb20"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="fu"><a href="../reference/st_versions.html">st_versions</a></span><span class="op">(</span><span class="va">pB</span>, alias <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 <pre><code><span><span class="co">##          version_id      artifact_id     content_hash        code_hash</span></span>
 <span><span class="co">##              &lt;char&gt;           &lt;char&gt;           &lt;char&gt;           &lt;char&gt;</span></span>
-<span><span class="co">## 1: b6661a5fed08eb8c 2299f573a1dfe3b7 e36478ccde810d51 488e8fa49c740261</span></span>
-<span><span class="co">## 2: 55d776fe0435deba 2299f573a1dfe3b7 c215a395b52ae175 488e8fa49c740261</span></span>
+<span><span class="co">## 1: ab460f0f01a85589 35a6d244fa7f82cd e36478ccde810d51 488e8fa49c740261</span></span>
+<span><span class="co">## 2: 254d709a9898ec9a 35a6d244fa7f82cd c215a395b52ae175 488e8fa49c740261</span></span>
 <span><span class="co">##    size_bytes                  created_at sidecar_format</span></span>
 <span><span class="co">##         &lt;num&gt;                      &lt;char&gt;         &lt;char&gt;</span></span>
-<span><span class="co">## 1:        200 2026-12-08T17:27:19.960359Z           json</span></span>
-<span><span class="co">## 2:        203 2026-12-08T17:27:19.926839Z           json</span></span></code></pre>
+<span><span class="co">## 1:        200 2026-12-08T18:35:56.788830Z           json</span></span>
+<span><span class="co">## 2:        203 2026-12-08T18:35:56.756343Z           json</span></span></code></pre>
 <div class="sourceCode" id="cb22"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="fu"><a href="../reference/st_versions.html">st_versions</a></span><span class="op">(</span><span class="va">pC</span>, alias <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
 <pre><code><span><span class="co">##          version_id      artifact_id     content_hash        code_hash</span></span>
 <span><span class="co">##              &lt;char&gt;           &lt;char&gt;           &lt;char&gt;           &lt;char&gt;</span></span>
-<span><span class="co">## 1: abdd73dd244b30c1 fc7652715db55f19 497f4b4163bba213 488e8fa49c740261</span></span>
+<span><span class="co">## 1: 89c9e1cb79bfb539 8b25a5bc48c38402 497f4b4163bba213 488e8fa49c740261</span></span>
 <span><span class="co">##    size_bytes                  created_at sidecar_format</span></span>
 <span><span class="co">##         &lt;num&gt;                      &lt;char&gt;         &lt;char&gt;</span></span>
-<span><span class="co">## 1:        245 2026-12-08T17:27:19.992794Z           json</span></span></code></pre>
+<span><span class="co">## 1:        245 2026-12-08T18:35:56.819921Z           json</span></span></code></pre>
 <hr>
 </div>
 <div class="section level2">
@@ -250,12 +250,12 @@ auto-retention into <code><a href="../reference/st_save.html">st_save()</a></cod
 <code class="sourceCode R"><span><span class="co"># Apply pruning</span></span>
 <span><span class="va">repA</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/st_prune_versions.html">st_prune_versions</a></span><span class="op">(</span>path <span class="op">=</span> <span class="va">pA</span>, policy <span class="op">=</span> <span class="fl">2</span>, dry_run <span class="op">=</span> <span class="cn">FALSE</span>, alias <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span>
 <span><span class="va">repA</span></span></code></pre></div>
-<pre><code><span><span class="co">##         artifact_id                                    artifact_path</span></span>
-<span><span class="co">##              &lt;char&gt;                                           &lt;char&gt;</span></span>
-<span><span class="co">## 1: 21c3eb775c61a066 /tmp/Rtmp5NAsdG/stamp-retention-22cff32a536/A.qs</span></span>
+<pre><code><span><span class="co">##         artifact_id                                     artifact_path</span></span>
+<span><span class="co">##              &lt;char&gt;                                            &lt;char&gt;</span></span>
+<span><span class="co">## 1: c282a2cff97aebc8 /tmp/RtmpQw2pqU/stamp-retention-227f2bc89a23/A.qs</span></span>
 <span><span class="co">##          version_id                  created_at size_bytes protected reason</span></span>
 <span><span class="co">##              &lt;char&gt;                      &lt;char&gt;      &lt;num&gt;    &lt;lgcl&gt; &lt;char&gt;</span></span>
-<span><span class="co">## 1: e47e82f2a55c3dc6 2026-12-08T17:27:19.807863Z        245     FALSE policy</span></span></code></pre>
+<span><span class="co">## 1: 607ba415dac7ba13 2026-12-08T18:35:56.636441Z        245     FALSE policy</span></span></code></pre>
 <div class="sourceCode" id="cb28"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="fu"><a href="../reference/st_versions.html">st_versions</a></span><span class="op">(</span><span class="va">pA</span>, alias <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span><span class="op">)</span> <span class="co"># &lt;= 2; latest always protected</span></span></code></pre></div>
 <pre><code><span><span class="co">## [1] 2</span></span></code></pre>
@@ -322,8 +322,8 @@ thinking about it:</p>
 <code class="sourceCode R"><span><span class="co"># New save writes + immediate prune</span></span>
 <span><span class="va">xA4</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>a <span class="op">=</span> <span class="fl">4</span><span class="op">:</span><span class="fl">6</span><span class="op">)</span></span>
 <span><span class="fu"><a href="../reference/st_save.html">st_save</a></span><span class="op">(</span><span class="va">xA4</span>, <span class="va">pA</span>, code <span class="op">=</span> <span class="kw">function</span><span class="op">(</span><span class="va">z</span><span class="op">)</span> <span class="va">z</span>, alias <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
-<pre><code><span><span class="co">## <span style="color: #00BB00;">✔</span> Saved [<span style="color: #00BB00;">qs2</span>] → <span style="color: #0000BB;">/tmp/Rtmp5NAsdG/stamp-retention-22cff32a536/A.qs</span> @ version</span></span>
-<span><span class="co">##   <span style="color: #00BB00;">f0aa9483b5fa4c8f</span></span></span></code></pre>
+<pre><code><span><span class="co">## <span style="color: #00BB00;">✔</span> Saved [<span style="color: #00BB00;">qs2</span>] → <span style="color: #0000BB;">/tmp/RtmpQw2pqU/stamp-retention-227f2bc89a23/A.qs</span> @ version</span></span>
+<span><span class="co">##   <span style="color: #00BB00;">a14cc45a1f103bf7</span></span></span></code></pre>
 <div class="sourceCode" id="cb42"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="fu"><a href="../reference/st_versions.html">st_versions</a></span><span class="op">(</span><span class="va">pA</span>, alias <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span><span class="op">)</span> <span class="co"># &lt;= 2</span></span></code></pre></div>
 <pre><code><span><span class="co">## [1] 2</span></span></code></pre>
@@ -371,8 +371,8 @@ reproducibility, and downstream tooling (e.g., merge validation).</p>
 <span><span class="co"># and persists the `pk` element into the artifact's sidecar (stmeta/).</span></span>
 <span><span class="fu"><a href="../reference/st_save.html">st_save</a></span><span class="op">(</span><span class="va">pop</span>, <span class="va">p_pop</span>, pk <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"country"</span>, <span class="st">"year"</span>, <span class="st">"reporting_level"</span><span class="op">)</span>, alias <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
 <pre><code><span><span class="co">## <span style="color: #00BB00;">✔</span> Saved [<span style="color: #00BB00;">qs2</span>] →</span></span>
-<span><span class="co">##   <span style="color: #0000BB;">/tmp/Rtmp5NAsdG/stamp-retention-22cff32a536/inputs/population.qs</span> @ version</span></span>
-<span><span class="co">##   <span style="color: #00BB00;">2c193fa3ac5c1d69</span></span></span></code></pre>
+<span><span class="co">##   <span style="color: #0000BB;">/tmp/RtmpQw2pqU/stamp-retention-227f2bc89a23/inputs/population.qs</span> @ version</span></span>
+<span><span class="co">##   <span style="color: #00BB00;">8dcf3ad155fe970c</span></span></span></code></pre>
 <p><strong>Effects</strong></p>
 <ul>
 <li>Validates that PK columns exist and are unique (unless you disable
@@ -395,7 +395,7 @@ uniqueness).</li>
 <pre><code><span><span class="co">## <span style="color: #00BB00;">✔</span> stamp options updated</span></span>
 <span><span class="co">##   require_pk_on_load = <span style="color: #0000BB;">"FALSE"</span></span></span>
 <span><span class="co">## <span style="color: #00BB00;">✔</span> Loaded [<span style="color: #00BB00;">qs2</span>] ←</span></span>
-<span><span class="co">##   <span style="color: #0000BB;">/tmp/Rtmp5NAsdG/stamp-retention-22cff32a536/inputs/population.qs</span></span></span>
+<span><span class="co">##   <span style="color: #0000BB;">/tmp/RtmpQw2pqU/stamp-retention-227f2bc89a23/inputs/population.qs</span></span></span>
 <span><span class="co">## <span style="color: #00BB00;">✔</span> Recorded primary key for <span style="color: #0000BB;">inputs/population.qs</span> --&gt; country, year,</span></span>
 <span><span class="co">##   reporting_level</span></span>
 <span><span class="co">## <span style="color: #00BB00;">✔</span> stamp options updated</span></span>
@@ -407,7 +407,7 @@ uniqueness).</li>
 <div class="sourceCode" id="cb52"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">obj</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/st_load.html">st_load</a></span><span class="op">(</span><span class="va">p_pop</span>, alias <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
 <pre><code><span><span class="co">## <span style="color: #00BB00;">✔</span> Loaded [<span style="color: #00BB00;">qs2</span>] ←</span></span>
-<span><span class="co">##   <span style="color: #0000BB;">/tmp/Rtmp5NAsdG/stamp-retention-22cff32a536/inputs/population.qs</span></span></span></code></pre>
+<span><span class="co">##   <span style="color: #0000BB;">/tmp/RtmpQw2pqU/stamp-retention-227f2bc89a23/inputs/population.qs</span></span></span></code></pre>
 <div class="sourceCode" id="cb54"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/attr.html" class="external-link">attr</a></span><span class="op">(</span><span class="va">obj</span>, <span class="st">"stamp_pk"</span><span class="op">)</span> <span class="co"># keys attached on load</span></span></code></pre></div>
 <pre><code><span><span class="co">## $keys</span></span>

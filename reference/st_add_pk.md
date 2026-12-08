@@ -61,7 +61,7 @@ local({
 #>   warn_missing_pk_on_load = "FALSE"
 #> ✔ stamp options updated
 #>   require_pk_on_load = "FALSE"
-#> ✔ Loaded [rds] ← /tmp/RtmpZmTDOA/stamp-add-pk-1c817b2a455/table.rds
+#> ✔ Loaded [rds] ← /tmp/RtmpeAZs6Q/stamp-add-pk-1c312a5f34ce/table.rds
 #> ✔ Recorded primary key for table.rds --> id
 #> ✔ stamp options updated
 #>   require_pk_on_load = "FALSE"

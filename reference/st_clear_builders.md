@@ -29,9 +29,9 @@ local({
   st_clear_builders(path)
   st_builders()
 })
-#> ✔ Registered builder for /tmp/RtmpZmTDOA/file1c8147f3115e.rds (default)
-#> ✔ Cleared builders for /tmp/RtmpZmTDOA/file1c8147f3115e.rds
-#> ✔ Cleared builders for /tmp/RtmpZmTDOA/file1c8147f3115e.rds
+#> ✔ Registered builder for /tmp/RtmpeAZs6Q/file1c31d846853.rds (default)
+#> ✔ Cleared builders for /tmp/RtmpeAZs6Q/file1c31d846853.rds
+#> ✔ Cleared builders for /tmp/RtmpeAZs6Q/file1c31d846853.rds
 #> [1] path name
 #> <0 rows> (or 0-length row.names)
 ```

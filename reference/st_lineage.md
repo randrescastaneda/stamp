@@ -50,8 +50,8 @@ local({
                               version_id = parent$version_id)))
   st_lineage("total.rds")
 })
-#>   level                                           child_path    child_version
-#> 1     1 /tmp/RtmpZmTDOA/stamp-lineage-1c817c8e4f34/total.rds d1e4e063ac14803d
-#>                                            parent_path   parent_version
-#> 1 /tmp/RtmpZmTDOA/stamp-lineage-1c817c8e4f34/input.rds 21dc38ac7650d650
+#>   level                                          child_path    child_version
+#> 1     1 /tmp/RtmpeAZs6Q/stamp-lineage-1c311d41c59/total.rds 4e0e5aeaa5c35288
+#>                                           parent_path   parent_version
+#> 1 /tmp/RtmpeAZs6Q/stamp-lineage-1c311d41c59/input.rds a4face4d4c859dbc
 ```
