@@ -2,7 +2,7 @@
 
 #' Prune stored versions according to a retention policy
 #'
-#' @param path Optional character vector of artifact paths to restrict pruning.
+#' @param path Optional character vector of artifact logical paths to restrict pruning.
 #'   If NULL (default), applies the policy to all artifacts in the catalog.
 #' @param policy One of:
 #'   - `Inf` (keep everything)
@@ -12,7 +12,10 @@
 #' @param dry_run logical; if TRUE, only report what would be pruned.
 #' @param alias Optional stamp alias to target a specific stamp folder.
 #' @return Invisibly, a data.frame of pruned (or would-prune) versions with
-#'   columns: artifact_path, version_id, created_at, size_bytes.
+#'   columns artifact_id, artifact_path, version_id, created_at, size_bytes,
+#'   protected and reason. Protected candidates have reason
+#'   `"execution_reference"`; other candidates have `"policy"`. Some no-op
+#'   cases return an empty data.frame without columns.
 #' @details
 #' **Retention policy semantics**
 #'
@@ -33,7 +36,7 @@
 #' **Dry runs vs destructive mode.** With `dry_run = TRUE`, the function only
 #' reports what *would* be pruned (and estimates reclaimed space). With
 #' `dry_run = FALSE`, it deletes the snapshot directories under
-#' `<state_dir>/versions/...` and updates the catalog accordingly:
+#' each artifact's `versions/` folder and updates the catalog accordingly:
 #'   - removes rows from the `versions` table,
 #'   - adjusts each artifact’s `n_versions` and `latest_version_id`
 #'     (to the newest remaining version), or drops the artifact row if none remain.
@@ -48,57 +51,33 @@
 #' * Pruning never touches the **live artifact files** (`A.qs`, etc.) — only the
 #'   stored version snapshots and catalog entries.
 #' * Use `dry_run = TRUE` first to verify what would be removed.
+#' * Committed records protect output/parent pins and retained original ancestry.
+#'   Before applying a path-filtered deletion, the relevant alias-wide proof is
+#'   validated. Invalid proof or a protected selection causes refusal before any
+#'   deletion. Automatic save-time retention uses the same protection.
+#' * Committed execution records themselves are retained; receipt garbage
+#'   collection is not provided.
 #' @examples
-#' \donttest{
-#' # Minimal setup: temp project with three artifacts and multiple versions
-#' st_opts_reset()
-#' st_opts(versioning = "content", meta_format = "json")
-#'
-#' root <- tempdir()
-#' st_init(root)
-#'
-#' # A, B, C
-#' pA <- fs::path(root, "A.qs"); xA <- data.frame(a = 1:3)
-#' pB <- fs::path(root, "B.qs"); pC <- fs::path(root, "C.qs")
-#'
-#' # First versions
-#' st_save(xA, pA, code = function(z) z)
-#' st_save(transform(xA, b = a * 2), pB, code = function(z) z,
-#'         parents = list(list(path = pA, version_id = st_latest(pA))))
-#' st_save(transform(st_load(pB), c = b + 1L), pC, code = function(z) z,
-#'         parents = list(list(path = pB, version_id = st_latest(pB))))
-#'
-#' # Create a couple of extra versions for A to have data to prune
-#' st_save(transform(xA, a = a + 10L), pA, code = function(z) z)
-#' st_save(transform(xA, a = a + 20L), pA, code = function(z) z)
-#'
-#' # Inspect versions for A
-#' st_versions(pA)
-#'
-#' # 1) Keep everything (no-op)
-#' st_prune_versions(policy = Inf, dry_run = TRUE)
-#'
-#' # 2) Keep only the latest 1 per artifact (dry run)
-#' st_prune_versions(policy = 1, dry_run = TRUE)
-#'
-#' # 3) Combined policy:
-#' #    - keep the latest 2 per artifact
-#' #    - and also keep any versions newer than 7 days (union of both)
-#' st_prune_versions(policy = list(n = 2, days = 7), dry_run = TRUE)
-#'
-#' # 4) Restrict pruning to a single artifact path
-#' st_prune_versions(path = pA, policy = 1, dry_run = TRUE)
-#'
-#' # 5) Apply pruning (destructive): keep latest 1 everywhere
-#' #    (Uncomment to run for real)
-#' # st_prune_versions(policy = 1, dry_run = FALSE)
-#'
-#' # Optional: set a default retention policy and have st_save() apply it
-#' # after each write via .st_apply_retention() (internal helper).
-#' # For example, keep last 2 versions going forward:
-#' st_opts(retain_versions = 2)
-#' # Next saves will write a new version and then prune older ones for that artifact.
-#' }
+#' local({
+#'   root <- tempfile("stamp-prune-")
+#'   old_opts <- st_opts_get()
+#'   old_alias <- st_alias_get()
+#'   on.exit({
+#'     suppressMessages(do.call(st_opts, old_opts))
+#'     if (!is.null(old_alias)) {
+#'       st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
+#'     }
+#'     unlink(root, recursive = TRUE)
+#'   }, add = TRUE)
+#'   st_opts_reset()
+#'   st_init(root, verbose = FALSE)
+#'   for (i in 1:3) st_save(i, "value.rds", verbose = FALSE)
+#'   preview <- st_prune_versions("value.rds", policy = 1, dry_run = TRUE)
+#'   preview$version_id
+#'   st_prune_versions("value.rds", policy = 1, dry_run = FALSE)
+#'   nrow(st_versions("value.rds"))
+#'   st_load("value.rds", verbose = FALSE)
+#' })
 #' @export
 st_prune_versions <- function(
   path = NULL,
@@ -106,7 +85,7 @@ st_prune_versions <- function(
   dry_run = TRUE,
   alias = NULL
 ) {
-  stopifnot(is.logical(dry_run), length(dry_run) == 1L)
+  stopifnot(is.logical(dry_run), length(dry_run) == 1L, !is.na(dry_run))
 
   # Normalize the policy using the internal helper (single source of truth)
   pol <- .st_normalize_policy(policy)
@@ -120,16 +99,13 @@ st_prune_versions <- function(
   # Normalize the path to get logical_path that matches what's in the catalog
   want_logical_path <- NULL
   if (!is.null(path)) {
-    norm <- .st_normalize_user_path(
-      path,
-      alias = alias,
-      must_exist = FALSE,
-      auto_switch = FALSE
-    )
-    want_logical_path <- norm$logical_path
+    norm <- lapply(path, function(p) .st_normalize_user_path(
+      p, alias = alias, must_exist = FALSE, auto_switch = FALSE
+    ))
+    want_logical_path <- vapply(norm, `[[`, character(1), "logical_path")
     # Use the detected alias if no explicit alias was provided
     if (is.null(alias)) {
-      alias <- norm$alias
+      alias <- norm[[1L]]$alias
     }
   }
 
@@ -138,7 +114,10 @@ st_prune_versions <- function(
   lock_path <- fs::path(fs::path_dir(catalog_path), "catalog.lock")
 
   result <- .st_with_lock(lock_path, {
+    # Validate the whole alias before a path filter can hide a dependent receipt.
+    protected_pins <- .st_execution_protected(alias)
     cat <- .st_catalog_read(alias) # already data.table invariant
+    catalog_all <- cat
 
     # Schema guards
     req_art <- c(
@@ -174,16 +153,15 @@ st_prune_versions <- function(
 
     # Optional path filter → restrict to those artifacts
     if (!is.null(want_logical_path)) {
-      a_keep <- cat$artifacts$path == want_logical_path
-      cat$artifacts <- cat$artifacts[a_keep]
-      if (!nrow(cat$artifacts)) {
+      a_keep <- cat$artifacts$path %in% want_logical_path
+      if (!any(a_keep)) {
         cli::cli_inform(c(
           "v" = "No catalog artifacts matched the provided path filter; nothing to prune."
         ))
         return(data.frame())
       }
-      cat$versions <- cat$versions[artifact_id %in% cat$artifacts$artifact_id]
-      if (!nrow(cat$versions)) {
+      if (!any(cat$versions$artifact_id %in%
+               cat$artifacts$artifact_id[a_keep])) {
         cli::cli_inform(c(
           "v" = "No versions exist for the provided path filter; nothing to prune."
         ))
@@ -200,6 +178,9 @@ st_prune_versions <- function(
       all.x = TRUE,
       sort = FALSE
     )
+    if (!is.null(want_logical_path)) {
+      vers <- vers[path %in% want_logical_path]
+    }
 
     # For safety, ensure creation ordering newest -> oldest with deterministic tie-breaker.
     # Use version_id as secondary key (descending) to avoid flakiness when multiple versions
@@ -240,6 +221,11 @@ st_prune_versions <- function(
       prune_mask,
       .(artifact_id, artifact_path = path, version_id, created_at, size_bytes)
     ]
+    candidates$protected <- paste(
+      .st_normalize_path(fs::path_norm(candidates$artifact_path)),
+      candidates$version_id, sep = "\n") %in% protected_pins
+    candidates$reason <- ifelse(candidates$protected,
+      "execution_reference", "policy")
     setorder(candidates, artifact_path, created_at)
 
     if (!nrow(candidates)) {
@@ -260,6 +246,12 @@ st_prune_versions <- function(
       ))
       return(candidates)
     }
+
+    if (any(candidates$protected)) {
+      cli::cli_abort("Retention would remove a protected execution reference.")
+    }
+    # Path filtering selects deletion candidates, not the catalog to persist.
+    cat <- catalog_all
 
     # ---- destructive path (delete snapshots + update catalog) -------------------
     # Delete version snapshot dirs, tracking successes and failures
@@ -382,6 +374,9 @@ st_prune_versions <- function(
     # Remove only successfully deleted version rows from catalog
     keep_mask <- !(cat$versions$version_id %in% successfully_deleted)
     cat$versions <- cat$versions[keep_mask]
+    cat$parents_index <- cat$parents_index[
+      !(child_version_id %in% successfully_deleted)
+    ]
 
     # Recompute artifacts table (n_versions & latest_version_id)
     # Use vectorized data.table operations instead of row-by-row updates
@@ -401,7 +396,7 @@ st_prune_versions <- function(
           )
         } else {
           # Find newest version (already ordered by created_at desc from merge)
-          ord <- order(created_at, decreasing = TRUE)
+          ord <- order(created_at, version_id, decreasing = TRUE)
           list(
             artifact_id = artifact_id[1L],
             n_versions = .N,
@@ -449,14 +444,18 @@ st_prune_versions <- function(
 .st_normalize_policy <- function(policy) {
   if (is.character(policy)) {
     nums <- suppressWarnings(as.numeric(strsplit(
-      paste(policy, collapse = " "),
+      trimws(paste(policy, collapse = " ")),
       "\\s+"
     )[[1]]))
-    nums <- nums[!is.na(nums)]
+    if (!length(nums) || anyNA(nums) || length(nums) > 2L) {
+      cli::cli_abort(
+        "Retention character policy must contain one or two numbers."
+      )
+    }
     if (length(nums) == 1L) {
-      policy <- as.integer(nums[1L])
+      policy <- nums[1L]
     } else if (length(nums) >= 2L) {
-      policy <- list(n = as.integer(nums[1L]), days = as.numeric(nums[2L]))
+      policy <- list(n = nums[1L], days = as.numeric(nums[2L]))
     }
   }
 
@@ -465,10 +464,11 @@ st_prune_versions <- function(
   }
 
   if (is.numeric(policy) && length(policy) == 1L) {
-    n <- as.integer(policy)
-    if (is.na(n) || n < 0L) {
+    if (is.na(policy) || !is.finite(policy) || policy < 0 ||
+        policy != floor(policy) || policy > .Machine$integer.max) {
       cli::cli_abort("Retention 'n' must be a non-negative integer.")
     }
+    n <- as.integer(policy)
     return(list(kind = "n", n = n))
   }
 
@@ -476,14 +476,16 @@ st_prune_versions <- function(
     n <- policy$n %||% NULL
     days <- policy$days %||% NULL
     if (!is.null(n)) {
-      n <- as.integer(n)
-      if (is.na(n) || n < 0L) {
+      n <- suppressWarnings(as.numeric(n))
+      if (length(n) != 1L || is.na(n) || !is.finite(n) || n < 0 ||
+          n != floor(n) || n > .Machine$integer.max) {
         cli::cli_abort("Retention 'n' must be a non-negative integer.")
       }
+      n <- as.integer(n)
     }
     if (!is.null(days)) {
-      days <- as.numeric(days)
-      if (is.na(days) || days < 0) {
+      days <- suppressWarnings(as.numeric(days))
+      if (length(days) != 1L || is.na(days) || days < 0) {
         cli::cli_abort("Retention 'days' must be a non-negative number.")
       }
     }
@@ -553,7 +555,7 @@ st_prune_versions <- function(
 .st_parse_utc_times <- function(chr) {
   suppressWarnings(as.POSIXct(
     chr,
-    format = "%Y-%m-%dT%H:%M:%SZ",
+    format = "%Y-%m-%dT%H:%M:%OSZ",
     tz = "UTC"
   ))
 }

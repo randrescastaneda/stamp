@@ -1,0 +1,13 @@
+Version: 0.1.1
+Date: 2026-11-12 16:32:47 UTC
+SHA: 95890411e8bf9db842593c2b0ab68ec4f2a66b25
+Working-Tree: modified
+Submission-ID: 362544
+Status: awaiting-maintainer-email-confirmation
+Maintainer: R.Andres Castaneda <acastanedaa@worldbank.org>
+Archive: stamp_0.1.1.tar.gz
+SHA256: d74adf7e861b03a9a6850280e56f9f1a94578273811d9cd908e827412036d1f1
+Replaces-Version: 0.1.0
+Previous-Submission-ID: 360425
+Committed-Source-SHA: 56a1474f0fa251bcf655c78eb10e4ebae76d5611
+Source-Verification: matches-submitted-package-inputs

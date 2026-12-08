@@ -15,7 +15,9 @@ st_changed(
 \arguments{
 \item{path}{Artifact path on disk.}
 
-\item{x}{Current in-memory object (for content comparison).}
+\item{x}{Current in-memory object for content comparison. Omit this argument
+to leave content unchecked. Explicitly supplying \code{x = NULL} compares the
+stored content with the R value \code{NULL}; it does not omit the comparison.}
 
 \item{code}{Optional function/expression/character (for code comparison).}
 
@@ -25,9 +27,42 @@ st_changed(
 If \code{NULL}, uses "default" for backwards compatibility.}
 }
 \value{
-A list: list(changed = \if{html}{\out{<lgl>}}, reason = \if{html}{\out{<chr>}}, detail = \if{html}{\out{<named list>}})
+A list: \verb{list(changed = <lgl>, reason = <chr>, details = <named list>)}.
+\code{metadata_changed} is included when original data.table key state is relevant.
 }
 \description{
 Compares the \emph{current} object/code/file to the latest saved metadata
 (from the sidecar) and reports if a change is detected.
+}
+\details{
+Omitted \code{x} leaves \code{details$content_changed} unchecked (\code{NA}); file and code
+comparisons still follow their existing options. Explicit \code{x = NULL} is a
+content comparison against \code{NULL}. This distinction also applies to
+\code{st_changed_reason()} and \code{st_should_save()}. To retain the old behavior of
+explicitly passing \code{x = NULL} to skip content comparison, omit \code{x} instead.
+
+For native RDS/QS2 artifacts and a supplied object, original data.table key
+changes are reported separately as \code{details$metadata_changed}. The content
+hash still excludes keys. \code{mode = "any"} includes metadata differences;
+\code{mode = "content"} remains hash-only. Reasons report all detected components
+and can include \code{"metadata"}, even when a different mode selects the flag.
+}
+\examples{
+local({
+  root <- tempfile("stamp-changed-")
+  old_opts <- st_opts_get()
+  old_alias <- st_alias_get()
+  on.exit({
+    suppressMessages(do.call(st_opts, old_opts))
+    if (!is.null(old_alias)) {
+      st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
+    }
+    unlink(root, recursive = TRUE)
+  }, add = TRUE)
+  st_opts_reset()
+  st_init(root, verbose = FALSE)
+  st_save(1:3, "values.rds", verbose = FALSE)
+  st_changed("values.rds", x = 1:3, mode = "content")
+  st_changed("values.rds", x = 4:6, mode = "content")
+})
 }

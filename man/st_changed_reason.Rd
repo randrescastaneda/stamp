@@ -15,7 +15,9 @@ st_changed_reason(
 \arguments{
 \item{path}{Artifact path on disk.}
 
-\item{x}{Current in-memory object (for content comparison).}
+\item{x}{Current in-memory object for content comparison. Omit this argument
+to leave content unchecked. Explicitly supplying \code{x = NULL} compares the
+stored content with the R value \code{NULL}; it does not omit the comparison.}
 
 \item{code}{Optional function/expression/character (for code comparison).}
 
@@ -24,8 +26,28 @@ st_changed_reason(
 \item{alias}{Optional stamp alias to target a specific stamp folder.}
 }
 \value{
-Character scalar: "no_change", "missing_artifact", "missing_meta", or e.g. "content+code"
+Character scalar: "no_change", "missing_artifact", "missing_meta",
+"metadata" for an original data.table key change, or a combined reason.
 }
 \description{
 Explain why an artifact would change
+}
+\examples{
+local({
+  root <- tempfile("stamp-reason-")
+  old_opts <- st_opts_get()
+  old_alias <- st_alias_get()
+  on.exit({
+    suppressMessages(do.call(st_opts, old_opts))
+    if (!is.null(old_alias)) {
+      st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
+    }
+    unlink(root, recursive = TRUE)
+  }, add = TRUE)
+  st_opts_reset()
+  st_init(root, verbose = FALSE)
+  st_save(1:3, "values.rds", verbose = FALSE)
+  st_changed_reason("values.rds", x = 1:3)
+  st_changed_reason("values.rds", x = 4:6)
+})
 }

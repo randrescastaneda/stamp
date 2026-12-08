@@ -13,11 +13,21 @@ knitr::opts_chunk$set(
   comment = "#>"
 )
 
-if (requireNamespace("pkgload", quietly = TRUE)) {
-  pkgload::load_all(".")
+# Use development build when interactive *and* explicitly enabled via env var.
+dev_mode <- (Sys.getenv("DEV_VIGNETTES", "false") == "true")
+
+if (dev_mode && requireNamespace("pkgload", quietly = TRUE)) {
+  pkgload::load_all(
+    export_all = FALSE,
+    helpers = FALSE,
+    attach_testthat = FALSE
+  )
 } else {
+  # fall back to the installed package (the path CRAN, CI, and pkgdown take)
   library(stamp)
 }
+old_opts <- st_opts_get()
+old_alias <- st_alias_get()
 ```
 
 ## Overview
@@ -50,7 +60,7 @@ The `.stamp/` directory is created when you call `st_init()`:
 
 ```{r init-demo}
 # Create a temporary project directory for demonstration
-demo_dir <- fs::path_temp("stamp-demo")
+demo_dir <- tempfile("stamp-demo-")
 fs::dir_create(demo_dir)
 
 # Initialize stamp
@@ -748,7 +758,7 @@ all_files <- fs::dir_info(demo_dir, recurse = TRUE, all = TRUE)
 version_files <- all_files[grepl("/versions/", all_files$path) & all_files$type == "file", ]
 if (nrow(version_files) > 0) {
   # Group by artifact and sum sizes of version files
-  version_files$artifact <- dirname(dirname(version_files$path))
+  version_files$artifact <- dirname(dirname(dirname(version_files$path)))
   agg <- aggregate(size ~ artifact, version_files, sum)
   agg[order(-agg$size), ]
 }
@@ -757,15 +767,14 @@ if (nrow(version_files) > 0) {
 **Solution:**
 ```{r fix-disk, eval=FALSE}
 # Configure retention policy to auto-prune old versions
-st_opts(retention_policy = list(n = 10, days = 90))
+st_opts(retain_versions = list(n = 10, days = 90))
 
 # Manually prune versions for specific artifact
 st_prune_versions(test_path, policy = list(n = 5), dry_run = FALSE)
 
 # Prune all artifacts (use with caution!)
-catalog <- stamp:::.st_catalog_read()
-for (aid in unique(catalog$versions$artifact_id)) {
-  artifact_path <- catalog$artifacts[artifact_id == aid]$path[1]
+catalog <- st_catalog_query()
+for (artifact_path in catalog$path) {
   st_prune_versions(artifact_path, policy = list(n = 5), dry_run = FALSE)
 }
 ```
@@ -891,7 +900,11 @@ The `stamp` package uses a **simplified, distributed storage architecture**:
 
 ```{r cleanup, include=FALSE}
 # Clean up demo directory
-fs::dir_delete(demo_dir)
+suppressMessages(do.call(st_opts, old_opts))
+if (!is.null(old_alias)) {
+  st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
+}
+unlink(demo_dir, recursive = TRUE)
 ```
 
 ## Further Reading

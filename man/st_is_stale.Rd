@@ -2,19 +2,50 @@
 % Please edit documentation in R/version_store.R
 \name{st_is_stale}
 \alias{st_is_stale}
-\title{Is a child artifact stale because its parents advanced?}
+\title{Inspect parent staleness or requested artifact currentness}
 \usage{
-st_is_stale(path, alias = NULL)
+st_is_stale(path, alias = NULL, request = NULL)
 }
 \arguments{
 \item{path}{Character path to the artifact to inspect.}
 
 \item{alias}{Optional stamp alias to target a specific stamp folder.}
+
+\item{request}{Optional complete calculation request. NULL preserves legacy
+parent-only inspection. A verified matching success returns FALSE; eligible
+work returns TRUE; blocked proof raises \code{stamp_blocked_request} with
+\code{decision = "blocked"} and a precise \code{reason}. See \code{\link[=st_plan_rebuild]{st_plan_rebuild()}} for
+the request schema. This function neither invokes builders nor writes state.}
 }
 \value{
-Logical scalar. \code{TRUE} if any parent advanced, otherwise \code{FALSE}.
+Logical scalar. With no request, \code{TRUE} if any parent advanced,
+otherwise \code{FALSE}. Request-aware calls never report blocked work as current.
 }
 \description{
-Inspect the committed parents.json for the latest snapshot of \code{path} and
-determine whether any parent now has a different latest version id.
+With no request, inspect committed parents.json for the latest snapshot and
+determine whether any parent advanced. With a complete request, validate
+durable proof, prerequisites and failure precedence without executing work.
+}
+\examples{
+local({
+  root <- tempfile("stamp-stale-")
+  old_opts <- st_opts_get()
+  old_alias <- st_alias_get()
+  on.exit({
+    suppressMessages(do.call(st_opts, old_opts))
+    if (!is.null(old_alias)) {
+      st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
+    }
+    unlink(root, recursive = TRUE)
+  }, add = TRUE)
+  st_opts_reset()
+  st_init(root, verbose = FALSE)
+  parent <- st_save(1:3, "input.rds", verbose = FALSE)
+  st_save(6L, "total.rds", verbose = FALSE,
+          parents = list(list(path = parent$path,
+                              version_id = parent$version_id)))
+  st_is_stale("total.rds")
+  st_save(4:6, "input.rds", verbose = FALSE)
+  st_is_stale("total.rds")
+})
 }

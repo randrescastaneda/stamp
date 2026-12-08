@@ -7,7 +7,7 @@
 st_prune_versions(path = NULL, policy = Inf, dry_run = TRUE, alias = NULL)
 }
 \arguments{
-\item{path}{Optional character vector of artifact paths to restrict pruning.
+\item{path}{Optional character vector of artifact logical paths to restrict pruning.
 If NULL (default), applies the policy to all artifacts in the catalog.}
 
 \item{policy}{One of:
@@ -24,7 +24,10 @@ newer than \emph{days}; union of the two conditions)
 }
 \value{
 Invisibly, a data.frame of pruned (or would-prune) versions with
-columns: artifact_path, version_id, created_at, size_bytes.
+columns artifact_id, artifact_path, version_id, created_at, size_bytes,
+protected and reason. Protected candidates have reason
+\code{"execution_reference"}; other candidates have \code{"policy"}. Some no-op
+cases return an empty data.frame without columns.
 }
 \description{
 Prune stored versions according to a retention policy
@@ -52,7 +55,7 @@ condition is applied on this order.
 \strong{Dry runs vs destructive mode.} With \code{dry_run = TRUE}, the function only
 reports what \emph{would} be pruned (and estimates reclaimed space). With
 \code{dry_run = FALSE}, it deletes the snapshot directories under
-\verb{<state_dir>/versions/...} and updates the catalog accordingly:
+each artifact's \verb{versions/} folder and updates the catalog accordingly:
 \itemize{
 \item removes rows from the \code{versions} table,
 \item adjusts each artifact’s \code{n_versions} and \code{latest_version_id}
@@ -70,57 +73,33 @@ right after \code{st_save()} for the just-written artifact (keep-all is the defa
 \item Pruning never touches the \strong{live artifact files} (\code{A.qs}, etc.) — only the
 stored version snapshots and catalog entries.
 \item Use \code{dry_run = TRUE} first to verify what would be removed.
+\item Committed records protect output/parent pins and retained original ancestry.
+Before applying a path-filtered deletion, the relevant alias-wide proof is
+validated. Invalid proof or a protected selection causes refusal before any
+deletion. Automatic save-time retention uses the same protection.
+\item Committed execution records themselves are retained; receipt garbage
+collection is not provided.
 }
 }
 \examples{
-\donttest{
-# Minimal setup: temp project with three artifacts and multiple versions
-st_opts_reset()
-st_opts(versioning = "content", meta_format = "json")
-
-root <- tempdir()
-st_init(root)
-
-# A, B, C
-pA <- fs::path(root, "A.qs"); xA <- data.frame(a = 1:3)
-pB <- fs::path(root, "B.qs"); pC <- fs::path(root, "C.qs")
-
-# First versions
-st_save(xA, pA, code = function(z) z)
-st_save(transform(xA, b = a * 2), pB, code = function(z) z,
-        parents = list(list(path = pA, version_id = st_latest(pA))))
-st_save(transform(st_load(pB), c = b + 1L), pC, code = function(z) z,
-        parents = list(list(path = pB, version_id = st_latest(pB))))
-
-# Create a couple of extra versions for A to have data to prune
-st_save(transform(xA, a = a + 10L), pA, code = function(z) z)
-st_save(transform(xA, a = a + 20L), pA, code = function(z) z)
-
-# Inspect versions for A
-st_versions(pA)
-
-# 1) Keep everything (no-op)
-st_prune_versions(policy = Inf, dry_run = TRUE)
-
-# 2) Keep only the latest 1 per artifact (dry run)
-st_prune_versions(policy = 1, dry_run = TRUE)
-
-# 3) Combined policy:
-#    - keep the latest 2 per artifact
-#    - and also keep any versions newer than 7 days (union of both)
-st_prune_versions(policy = list(n = 2, days = 7), dry_run = TRUE)
-
-# 4) Restrict pruning to a single artifact path
-st_prune_versions(path = pA, policy = 1, dry_run = TRUE)
-
-# 5) Apply pruning (destructive): keep latest 1 everywhere
-#    (Uncomment to run for real)
-# st_prune_versions(policy = 1, dry_run = FALSE)
-
-# Optional: set a default retention policy and have st_save() apply it
-# after each write via .st_apply_retention() (internal helper).
-# For example, keep last 2 versions going forward:
-st_opts(retain_versions = 2)
-# Next saves will write a new version and then prune older ones for that artifact.
-}
+local({
+  root <- tempfile("stamp-prune-")
+  old_opts <- st_opts_get()
+  old_alias <- st_alias_get()
+  on.exit({
+    suppressMessages(do.call(st_opts, old_opts))
+    if (!is.null(old_alias)) {
+      st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
+    }
+    unlink(root, recursive = TRUE)
+  }, add = TRUE)
+  st_opts_reset()
+  st_init(root, verbose = FALSE)
+  for (i in 1:3) st_save(i, "value.rds", verbose = FALSE)
+  preview <- st_prune_versions("value.rds", policy = 1, dry_run = TRUE)
+  preview$version_id
+  st_prune_versions("value.rds", policy = 1, dry_run = FALSE)
+  nrow(st_versions("value.rds"))
+  st_load("value.rds", verbose = FALSE)
+})
 }

@@ -18,11 +18,26 @@ If \code{NULL}, uses "default" for backwards compatibility.}
 warnings (default \code{TRUE}). Errors are never suppressed.}
 }
 \value{
-(invisibly) the absolute state dir
+Invisibly, the absolute path to the state directory.
 }
 \description{
 Initialize a stamp folder under \code{root} using \code{state_dir} and optionally
 register it under an \code{alias}. Aliases allow multiple independent stamp
 folders to be managed in a single R session without changing any
 on-disk path structures.
+}
+\examples{
+local({
+  root <- tempfile("stamp-init-")
+  old_alias <- st_alias_get()
+  on.exit({
+    if (!is.null(old_alias)) {
+      st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
+    }
+    unlink(root, recursive = TRUE)
+  }, add = TRUE)
+  state_dir <- st_init(root, verbose = FALSE)
+  dir.exists(state_dir)
+  st_alias_get()
+})
 }

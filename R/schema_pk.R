@@ -16,9 +16,14 @@
 #' @param check_unique Logical; when `TRUE` assert that `keys` uniquely
 #'   identify rows in `x` (only checked when `x` is provided).
 #' @return A list with element `keys` containing the canonical character vector.
+#' @examples
+#' df <- data.frame(id = 1:3, value = c(10, 20, 30))
+#' st_pk(df, keys = "id", check_unique = TRUE)
+#' st_pk(keys = c("country", "year", "country"))
 #' @export
 st_pk <- function(x = NULL, keys, validate = TRUE, check_unique = FALSE) {
-  stopifnot(is.character(keys), length(keys) >= 1L, all(nzchar(keys)))
+  stopifnot(is.character(keys), length(keys) >= 1L,
+            !anyNA(keys), all(nzchar(keys)))
   keys <- unique(as.character(keys))
 
   if (!is.null(x)) {
@@ -52,6 +57,9 @@ st_pk <- function(x = NULL, keys, validate = TRUE, check_unique = FALSE) {
 #' @param x Data.frame to annotate.
 #' @param keys Character vector of column names making the primary key.
 #' @return The input data.frame with attribute `stamp_pk` set.
+#' @examples
+#' df <- st_with_pk(data.frame(id = 1:3, value = letters[1:3]), "id")
+#' st_get_pk(df)
 #' @export
 st_with_pk <- function(x, keys) {
   stopifnot(is.data.frame(x))
@@ -68,6 +76,11 @@ st_with_pk <- function(x, keys) {
 #' @param x_or_meta Either a data.frame (with attribute `stamp_pk`) or a
 #'   sidecar/meta list as returned by [st_read_sidecar()].
 #' @return Character vector of primary-key column names (may be length 0).
+#' @examples
+#' df <- st_with_pk(data.frame(id = 1:3), "id")
+#' st_get_pk(df)
+#' st_get_pk(list(pk = list(keys = c("country", "year"))))
+#' st_get_pk(data.frame(id = 1:3))
 #' @export
 st_get_pk <- function(x_or_meta) {
   pk <- if (is.data.frame(x_or_meta)) {
@@ -89,6 +102,23 @@ st_get_pk <- function(x_or_meta) {
 #'
 #' @param path Path to the artifact file.
 #' @return Character vector of primary-key column names (may be length 0).
+#' @examples
+#' local({
+#'   root <- tempfile("stamp-pk-")
+#'   old_opts <- st_opts_get()
+#'   old_alias <- st_alias_get()
+#'   on.exit({
+#'     suppressMessages(do.call(st_opts, old_opts))
+#'     if (!is.null(old_alias)) {
+#'       st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
+#'     }
+#'     unlink(root, recursive = TRUE)
+#'   }, add = TRUE)
+#'   st_opts_reset()
+#'   st_init(root, verbose = FALSE)
+#'   st_save(data.frame(id = 1:3), "table.rds", pk = "id", verbose = FALSE)
+#'   st_inspect_pk("table.rds")
+#' })
 #' @export
 st_inspect_pk <- function(path) {
   path <- as.character(path)
@@ -125,6 +155,25 @@ st_inspect_pk <- function(path) {
 #' @param check_unique Logical; when `TRUE` assert that the keys uniquely
 #'   identify rows in the on-disk data (if `validate = TRUE`).
 #' @return Invisibly returns the character vector of keys recorded.
+#' @examples
+#' local({
+#'   root <- tempfile("stamp-add-pk-")
+#'   old_opts <- st_opts_get()
+#'   old_alias <- st_alias_get()
+#'   on.exit({
+#'     suppressMessages(do.call(st_opts, old_opts))
+#'     if (!is.null(old_alias)) {
+#'       st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
+#'     }
+#'     unlink(root, recursive = TRUE)
+#'   }, add = TRUE)
+#'   st_opts_reset()
+#'   st_init(root, verbose = FALSE)
+#'   st_save(data.frame(id = 1:3), "table.rds", verbose = FALSE)
+#'   st_opts(warn_missing_pk_on_load = FALSE)
+#'   st_add_pk("table.rds", "id", check_unique = TRUE)
+#'   st_inspect_pk("table.rds")
+#' })
 #' @export
 st_add_pk <- function(path, keys, validate = TRUE, check_unique = FALSE) {
   path <- as.character(path)
@@ -183,33 +232,54 @@ st_add_pk <- function(path, keys, validate = TRUE, check_unique = FALSE) {
 #'
 #' Convenience helper to subset a data.frame by a set of named values. The
 #' `filters` argument is a named list mapping column names to allowed values
-#' (vector). When `strict = TRUE`, unknown filter columns raise an error.
+#' (vector). When `strict = TRUE`, unknown filter columns raise an error;
+#' when `strict = FALSE` they are skipped with a warning.
 #'
 #' @param df A data.frame to filter.
 #' @param filters Named list of filtering values, e.g. `list(country = "PER")`.
-#' @param strict Logical; when `TRUE` unknown filter columns cause an error.
+#'   Every element must be named; an unnamed element is an error, because it
+#'   cannot be matched to a column.
+#' @param strict Logical scalar; when `TRUE` unknown filter columns cause an
+#'   error, otherwise a warning.
 #' @return A subsetted data.frame (same columns as `df`).
+#' @examples
+#' df <- data.frame(country = c("PER", "COL", "PER"), year = c(2020, 2020, 2021))
+#' st_filter(df, list(country = "PER", year = 2021))
 #' @export
 st_filter <- function(df, filters = list(), strict = TRUE) {
   stopifnot(is.data.frame(df))
+  if (!is.logical(strict) || length(strict) != 1L || is.na(strict)) {
+    cli::cli_abort(c(
+      "x" = "{.arg strict} must be a single {.code TRUE} or {.code FALSE}.",
+      "i" = "Got {.obj_type_friendly {strict}}."
+    ))
+  }
   if (!length(filters)) {
     return(df)
   }
+  if (!is.list(filters)) {
+    cli::cli_abort("{.arg filters} must be a named list.")
+  }
 
-  if (isTRUE(strict)) {
-    unknown <- setdiff(names(filters), names(df))
-    if (length(unknown)) {
+  nms <- names(filters)
+  if (is.null(nms) || anyNA(nms) || !all(nzchar(nms))) {
+    cli::cli_abort(c(
+      "x" = "Every element of {.arg filters} must be named.",
+      "i" = "Use {.code list(country = \"PER\")}, not {.code list(\"PER\")}."
+    ))
+  }
+
+  unknown <- setdiff(nms, names(df))
+  if (length(unknown)) {
+    if (strict) {
       cli::cli_abort("Unknown filter columns: {paste(unknown, collapse=', ')}")
     }
+    cli::cli_warn("Ignoring unknown filter column{?s}: {unknown}.")
   }
 
   out <- df
-  for (nm in names(filters)) {
-    if (!nm %in% names(out)) {
-      next
-    }
-    val <- filters[[nm]]
-    out <- out[out[[nm]] %in% val, , drop = FALSE]
+  for (nm in intersect(nms, names(df))) {
+    out <- out[out[[nm]] %in% filters[[nm]], , drop = FALSE]
   }
   out
 }

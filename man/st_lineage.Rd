@@ -14,8 +14,30 @@ st_lineage(path, depth = 1L, alias = NULL)
 \item{alias}{Optional stamp alias to target a specific stamp folder.}
 }
 \value{
-data.frame with columns: level, child_path, child_version, parent_path, parent_version
+A data.frame with columns \code{level}, \code{child_path}, \code{child_version},
+\code{parent_path} and \code{parent_version}. It is empty if no parents are recorded.
 }
 \description{
 Show immediate or recursive parents for an artifact
+}
+\examples{
+local({
+  root <- tempfile("stamp-lineage-")
+  old_opts <- st_opts_get()
+  old_alias <- st_alias_get()
+  on.exit({
+    suppressMessages(do.call(st_opts, old_opts))
+    if (!is.null(old_alias)) {
+      st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
+    }
+    unlink(root, recursive = TRUE)
+  }, add = TRUE)
+  st_opts_reset()
+  st_init(root, verbose = FALSE)
+  parent <- st_save(1:3, "input.rds", verbose = FALSE)
+  st_save(6L, "total.rds", verbose = FALSE,
+          parents = list(list(path = parent$path,
+                              version_id = parent$version_id)))
+  st_lineage("total.rds")
+})
 }

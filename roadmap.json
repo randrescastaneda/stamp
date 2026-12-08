@@ -1,0 +1,167 @@
+{
+  "schemaVersion": "compound-gpid-roadmap-v1",
+  "milestones": [
+    {
+      "id": "cran-v0-1-0-submission",
+      "title": "CRAN v0.1.0 submission",
+      "objective": "Get stamp accepted on CRAN with a clean R CMD check --as-cran, expecting only the 1 NOTE for \"New submission\" (scope decided in .cg-docs/brainstorms/2026-09-28-cran-release-without-partitions.md).",
+      "status": "done",
+      "features": [
+        {
+          "id": "unexport-partition-api",
+          "title": "Unexport partition API",
+          "status": "done",
+          "plan": ".cg-docs/plans/2026-09-30-cran-release-without-partitions.md"
+        },
+        {
+          "id": "fix-rbuildignore-gaps",
+          "title": "Fix .Rbuildignore gaps",
+          "status": "done",
+          "plan": ".cg-docs/plans/2026-09-30-cran-release-without-partitions.md"
+        },
+        {
+          "id": "rewrite-description-description",
+          "title": "Rewrite DESCRIPTION Description",
+          "status": "done",
+          "plan": ".cg-docs/plans/2026-09-30-cran-release-without-partitions.md"
+        },
+        {
+          "id": "fix-malformed-roxygen-in-version-store",
+          "title": "Fix malformed roxygen in version_store.R",
+          "status": "done",
+          "plan": ".cg-docs/plans/2026-09-30-cran-release-without-partitions.md"
+        },
+        {
+          "id": "escape-angle-brackets-in-roxygen",
+          "title": "Escape angle brackets in roxygen",
+          "status": "done",
+          "plan": ".cg-docs/plans/2026-09-30-cran-release-without-partitions.md"
+        },
+        {
+          "id": "install-tinytex-for-local-pdf-manual-check",
+          "title": "Install TinyTeX for local PDF manual check",
+          "status": "done",
+          "plan": ".cg-docs/plans/2026-09-30-cran-release-without-partitions.md"
+        }
+      ]
+    },
+    {
+      "id": "post-cran-partitions",
+      "title": "Post-CRAN: partitions",
+      "objective": "Validate and re-export the Hive-style partition API after the CRAN release, once its semantics, integration, and performance are settled (background in .cg-docs/brainstorms/2026-09-28-cran-release-without-partitions.md).",
+      "status": "planned",
+      "features": [
+        {
+          "id": "validate-partitions-against-real-data",
+          "title": "Validate partitions against real data",
+          "status": "idea",
+          "plan": null
+        },
+        {
+          "id": "settle-partition-api-semantics",
+          "title": "Settle partition API semantics",
+          "status": "idea",
+          "plan": null
+        },
+        {
+          "id": "integrate-partitions-with-versioning-sidecars-and-retention",
+          "title": "Integrate partitions with versioning, sidecars, and retention",
+          "status": "idea",
+          "plan": null
+        },
+        {
+          "id": "benchmark-partition-performance",
+          "title": "Benchmark partition performance",
+          "status": "idea",
+          "plan": null
+        },
+        {
+          "id": "re-export-partition-api",
+          "title": "Re-export partition API",
+          "status": "idea",
+          "plan": null
+        },
+        {
+          "id": "fix-warned-formats-globalenv-leak",
+          "title": "Fix warned_formats globalenv leak in st_load_parts",
+          "status": "idea",
+          "plan": null
+        },
+        {
+          "id": "fix-windows-case-folding-of-partition-keys",
+          "title": "Fix Windows case-folding of partition key values and the mislabelled test skips",
+          "status": "idea",
+          "plan": null
+        },
+        {
+          "id": "use-drop-true-in-partition-split-and-interaction",
+          "title": "Use drop=TRUE in partition split() and interaction() to avoid NA partitions",
+          "status": "idea",
+          "plan": null
+        },
+        {
+          "id": "validate-partition-folder-key-against-contents",
+          "title": "Validate partition folder key against file contents instead of overwriting the column on load",
+          "status": "idea",
+          "plan": null
+        },
+        {
+          "id": "abort-on-unreadable-partitions-in-st-load-parts",
+          "title": "Abort instead of silently discarding unreadable partitions in st_load_parts",
+          "status": "idea",
+          "plan": null
+        },
+        {
+          "id": "propagate-save-failures-in-st-write-parts",
+          "title": "Propagate save failures in st_write_parts instead of downgrading them to warnings",
+          "status": "idea",
+          "plan": null
+        },
+        {
+          "id": "scope-partition-expression-filters-to-baseenv",
+          "title": "Scope partition expression filters to baseenv and pre-validate filter variable names",
+          "status": "idea",
+          "plan": null
+        },
+        {
+          "id": "replace-quadratic-reduce-rbind-in-partition-combine",
+          "title": "Replace quadratic Reduce(rbind) with rbindlist in partition combine",
+          "status": "idea",
+          "plan": null
+        },
+        {
+          "id": "single-tree-walk-in-st-list-parts",
+          "title": "Replace six recursive tree walks with a single walk in st_list_parts",
+          "status": "idea",
+          "plan": null
+        },
+        {
+          "id": "harden-partition-key-value-sanitation",
+          "title": "Harden partition key value sanitation for backslash, reserved names, NA and empty string",
+          "status": "idea",
+          "plan": null
+        },
+        {
+          "id": "preserve-partition-key-column-types-on-load",
+          "title": "Preserve partition key column types on load instead of flattening to character",
+          "status": "idea",
+          "plan": null
+        }
+      ]
+    },
+    {
+      "id": "post-cran-api-polish",
+      "title": "Post-CRAN: public API polish",
+      "objective": "Close out deferred public-API gaps found during the CRAN v0.1.0 review (.cg-docs/reviews/2026-09-30-cran-release-without-partitions-review.md), starting with making st_path() work uniformly before it is re-exported.",
+      "status": "planned",
+      "features": [
+        {
+          "id": "wire-st-path-through-path-taking-functions",
+          "title": "Wire st_path() through all path-taking functions, then re-export",
+          "status": "idea",
+          "plan": null
+        }
+      ]
+    }
+  ]
+}

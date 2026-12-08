@@ -25,3 +25,24 @@ Finds artifacts that depend on \code{path} (i.e., that record it in their
 \code{parents.json} snapshots). If \code{version_id} is given, matches only
 that specific parent version; otherwise, any parent version of \code{path}.
 }
+\examples{
+local({
+  root <- tempfile("stamp-children-")
+  old_opts <- st_opts_get()
+  old_alias <- st_alias_get()
+  on.exit({
+    suppressMessages(do.call(st_opts, old_opts))
+    if (!is.null(old_alias)) {
+      st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
+    }
+    unlink(root, recursive = TRUE)
+  }, add = TRUE)
+  st_opts_reset()
+  st_init(root, verbose = FALSE)
+  parent <- st_save(1:3, "input.rds", verbose = FALSE)
+  st_save(6L, "total.rds", verbose = FALSE,
+          parents = list(list(path = parent$path,
+                              version_id = parent$version_id)))
+  st_children("input.rds", version_id = parent$version_id)
+})
+}

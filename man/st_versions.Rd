@@ -29,3 +29,23 @@ Return a table of recorded versions for the artifact identified by
 one row per recorded version with the columns described below. Rows are
 ordered by \code{created_at} descending.
 }
+\examples{
+local({
+  root <- tempfile("stamp-versions-")
+  old_opts <- st_opts_get()
+  old_alias <- st_alias_get()
+  on.exit({
+    suppressMessages(do.call(st_opts, old_opts))
+    if (!is.null(old_alias)) {
+      st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
+    }
+    unlink(root, recursive = TRUE)
+  }, add = TRUE)
+  st_opts_reset()
+  st_init(root, verbose = FALSE)
+  st_save(1:3, "values.rds", verbose = FALSE)
+  st_save(4:6, "values.rds", verbose = FALSE)
+  versions <- st_versions("values.rds")
+  versions[, c("version_id", "size_bytes", "created_at"), with = FALSE]
+})
+}

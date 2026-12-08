@@ -10,12 +10,21 @@ vignette: >
 ```{r setup}
 # ---- setup, include=FALSE ----------------------------------------------------
 
-if (requireNamespace("pkgload", quietly = TRUE)) {
-  pkgload::load_all(".")
+# Use development build when interactive *and* explicitly enabled via env var.
+dev_mode <- (Sys.getenv("DEV_VIGNETTES", "false") == "true")
+
+if (dev_mode && requireNamespace("pkgload", quietly = TRUE)) {
+  pkgload::load_all(
+    export_all = FALSE,
+    helpers = FALSE,
+    attach_testthat = FALSE
+  )
 } else {
+  # fall back to the installed package (the path CRAN, CI, and pkgdown take)
   library(stamp)
 }
-
+old_opts <- st_opts_get()
+old_alias <- st_alias_get()
 ```
 Let’s initialize a lightweight project and walk through the most common
 workflows: formats, saving/loading, sidecars, versions/lineage, primary-key
@@ -30,7 +39,7 @@ are stored directly in your project structure**, not inside `.stamp/`.
 
 ```{r init-example}
 # Use a private temp dir so the vignette is reproducible locally
-tdir <- fs::path_temp("stamp-vignette")
+tdir <- tempfile("stamp-vignette-")
 fs::dir_create(tdir)
 st_init(tdir)
 
@@ -72,14 +81,13 @@ Use `versioning` to control when a version snapshot is recorded. The default
 
 ## 3. Paths and format registry
 
-`st_path()` wraps a path string and optionally carries an explicit `format`
-hint. Format inference also maps known extensions (via an internal registry).
+Format inference maps known extensions through an internal registry, so a path
+ending in `.fst` is written with the `fst` handler. Pass `format =` to
+`st_save()` or `st_load()` whenever the extension does not imply the format you
+want.
 
 ```{r path-format}
-p1 <- st_path("data/iris.qs2")
-p2 <- st_path("data/mtcars.fst", format = "fst")
-p1
-st_formats()  # built-in handlers: qs2, rds, csv, fst, json
+st_formats()  # built-in handlers: csv, fst, json, parquet, qs2, rds
 ```
 
 You can extend the registry with `st_register_format()` to add a new
@@ -116,7 +124,7 @@ identical(x, y)
 
 `st_save()` accepts additional arguments useful for provenance:
 
-- `code`: a function/expression whose hash is recorded (via `st_hash_code`).
+- `code`: a function/expression whose hash is recorded by `st_save()`.
 - `parents`: optional list of parent descriptors (list(list(path=..., version_id=...), ...)) to record provenance.
 - `code_label`: a short human label for the producing code.
 
@@ -340,7 +348,15 @@ st_prune_versions(path = out_path, policy = list(n = 5, days = 30), dry_run = FA
 
 - Prefer `qs2` for artifact storage for speed/space, use JSON sidecars for
   readability during development.
-- Use `st_path()` when you want explicit format hints in code.
+- Pass `format =` to `st_save()`/`st_load()` when the file extension does not
+  imply the format you want.
 - Use `st_info()` and `st_lineage()` to inspect provenance; use `st_versions()`
   and `st_load_version()` to access historical snapshots.
 
+```{r cleanup, include=FALSE}
+suppressMessages(do.call(st_opts, old_opts))
+if (!is.null(old_alias)) {
+  st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
+}
+unlink(tdir, recursive = TRUE)
+```

@@ -23,3 +23,23 @@ A named list with fields:
 \description{
 Inspect an artifact's current status (sidecar + catalog + snapshot location)
 }
+\examples{
+local({
+  root <- tempfile("stamp-info-")
+  old_opts <- st_opts_get()
+  old_alias <- st_alias_get()
+  on.exit({
+    suppressMessages(do.call(st_opts, old_opts))
+    if (!is.null(old_alias)) {
+      st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
+    }
+    unlink(root, recursive = TRUE)
+  }, add = TRUE)
+  st_opts_reset()
+  st_init(root, verbose = FALSE)
+  st_save(1:3, "values.rds", verbose = FALSE)
+  info <- st_info("values.rds")
+  info$catalog
+  info$sidecar$content_hash
+})
+}

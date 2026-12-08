@@ -20,6 +20,7 @@ navbar:
   components:
     github:
       icon: fa-github
+      aria-label: GitHub repository
       href: https://github.com/randrescastaneda/stamp
 
 reference:
@@ -29,16 +30,10 @@ reference:
       - st_opts
       - st_opts_get
       - st_opts_reset
-      - st_path
-      - st_part_path
-      - st_list_parts
       - st_formats
       - st_register_format
       - st_save
-      - st_save_part
-      - st_write_parts
       - st_load
-      - st_load_parts
       - st_load_version
       - st_restore
 
@@ -51,6 +46,8 @@ reference:
       - st_prune_versions
       - st_rebuild
       - st_plan_rebuild
+      - st_execution_info
+      - st_record_outcome
 
   - title: "Lineage & Builders"
     contents:
@@ -98,5 +95,9 @@ articles:
     - builders-plans
     - using-alias
     - version_retention_prune
-    - partitions
+
+# The partitions article was withdrawn when the partition API became internal.
+# Its URL was linked from the README and is likely indexed.
+redirects:
+  - ["articles/partitions.html", "index.html"]
 

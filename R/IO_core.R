@@ -11,7 +11,21 @@
 #'   If `NULL`, uses "default" for backwards compatibility.
 #' @param verbose logical; if `FALSE`, suppress informational messages and
 #'   warnings (default `TRUE`). Errors are never suppressed.
-#' @return (invisibly) the absolute state dir
+#' @return Invisibly, the absolute path to the state directory.
+#' @examples
+#' local({
+#'   root <- tempfile("stamp-init-")
+#'   old_alias <- st_alias_get()
+#'   on.exit({
+#'     if (!is.null(old_alias)) {
+#'       st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
+#'     }
+#'     unlink(root, recursive = TRUE)
+#'   }, add = TRUE)
+#'   state_dir <- st_init(root, verbose = FALSE)
+#'   dir.exists(state_dir)
+#'   st_alias_get()
+#' })
 #' @export
 st_init <- function(
   root = ".",
@@ -118,20 +132,22 @@ st_init <- function(
 
 # ---- st_path (S3-ish lightweight) -------------------------------------------
 
-#' Declare a path (with optional format & partition hint)
+#' Declare a path (with optional format)
+#'
+#' Not currently consumed by [st_save()] or [st_load()]; kept internal until it
+#' is wired through every path-taking function.
+#'
 #' @param path file or directory path
 #' @param format optional explicit format ("qs2","rds","csv","fst","json")
-#' @param partition_key optional partition key (not used in M2)
 #' @return list with class 'st_path'
-#' @export
-st_path <- function(path, format = NULL, partition_key = NULL) {
+#' @keywords internal
+st_path <- function(path, format = NULL) {
   stopifnot(is.character(path), length(path) == 1L)
 
   structure(
     list(
       path = path,
-      format = format %||% .st_guess_format(path),
-      partition_key = partition_key
+      format = format %||% .st_guess_format(path)
     ),
     class = "st_path"
   )
@@ -166,29 +182,98 @@ print.st_path <- function(x, ...) {
 
 #' Save an R object to disk with metadata & versioning (atomic move)
 #'
-#' @param x object to save
-#' @param file destination path (character or st_path). Can be:
+#' Native RDS/QS2 saves record an original data.table's ordered key columns in
+#' reserved sidecar metadata under `attrs$stamp_data_table`, not in the content
+#' hash or sanitized payload. Unkeyed inputs stay unkeyed; keys are never inferred
+#' from primary-key annotations, column names or sorted rows. Key-only changes
+#' can create a metadata version even when the content hash is unchanged.
+#' Legacy snapshots without a descriptor cannot recover a lost key.
+#'
+#' The limited pilot `st_opts(reference_copy_on_save = TRUE)` copies a root
+#' environment once before metadata capture, sanitization, and the existing
+#' save sequence. Its default is `FALSE`, which keeps legacy behavior. Only the
+#' native RDS writer and ordinary unclassed environment graphs with NULL/atomic
+#' binding values and recursively atomic attributes are supported. Classed/R6
+#' environments, promises, active bindings, lists, closures, S4 objects, and
+#' opaque resources are declined before save side effects. Graphs are bounded
+#' to 10000 inspected values/bindings and 64 levels. Special environments are
+#' declined as roots or binding values; recognized special parents stay shared,
+#' uninspected serialization boundaries. List-valued attributes are unsupported.
+#' Unrecognized environments with namespace/package markers are rejected before
+#' copying, without evaluating marker bindings.
+#' Non-environment roots (including lists, data.frames, data.tables, and NULL)
+#' and direct calls to `st_hash_obj()` or change-detection APIs are unchanged.
+#' This is not a generic reference-object copy or isolation guarantee.
+#'
+#' @param x Object to save, including `NULL` when supported by the format. Use
+#'   RDS or QS2 to round-trip `NULL` as an R value. `NULL` does not mean delete
+#'   or omit the save; CSV, FST and Parquet reject it rather than store an empty
+#'   table.
+#' @param file destination path. Can be:
 #'   - A bare filename (e.g., `"data.qs2"`) → saved to `<alias_root>/data.qs2/data.qs2`
 #'   - A path with directory (e.g., `"results/model.rds"`) → saved to `<alias_root>/results/model.rds/model.rds`
 #'   When using a path with directory and an explicit `alias`, the alias root must be
 #'   a parent of the path, otherwise an error is raised.
-#' @param format optional format override ("qs2" | "rds" | "csv" | "fst" | "json")
-#' @param metadata named list of extra metadata (merged into sidecar)
+#' @param format Optional registered format identifier. With a request, NULL
+#'   uses its exact, case-sensitive identifier; a different explicit format
+#'   errors. Without a request, legacy extension/default precedence applies.
+#' @param metadata Named list of extra metadata. Modern saves require unique,
+#'   nonempty names and reject stamp-owned keys. Declared semantic fields must
+#'   match the request exactly; other descriptive fields do not affect equality.
 #' @param code Optional function/expression/character whose hash is stored as `code_hash`.
 #' @param parents Optional list of parent descriptors:
-#'   list(list(path = "<path>", version_id = "<id>"), ...).
+#'   `list(list(path = "<path>", version_id = "<id>"), ...)`.
 #' @param code_label Optional short label/description of the producing code (for humans).
 #' @param pk optional character vector of primary-key columns (for tables)
 #' @param domain optional character scalar or vector label(s) for the dataset
 #' @param unique logical; enforce uniqueness of pk at save time (default TRUE)
 #' @param ... forwarded to format writer
+#' @param request Optional complete execution request. Exact-name-only after
+#'   `...`; its registered physical format and semantic proof must match the
+#'   save. See [st_plan_rebuild()] for the record schema. Exact parent pins must
+#'   have persisted valid byte checksums. A raw save never publishes a receipt.
+#' @param semantic_schema Optional named semantic field descriptors. Changes to
+#'   declared types, shapes or values create a new immutable version even when
+#'   data are equal. Descriptive-only edits on unchanged saves are ignored.
+#'   Each descriptor has exactly `type` (`logical`, `integer`, `double` or
+#'   `character`), `shape` (`scalar` or `vector`), and nonmissing logical scalar
+#'   flags `required`, `nullable`, `allow_na`. Scalars have length one; vectors
+#'   may be empty. No type coercion, classed/nested values, NaN or infinities are
+#'   accepted. Optional absence, explicit NULL, typed NA and empty vectors are
+#'   distinct. NULL preserves legacy/descriptive behavior unless a request
+#'   supplies the schema. This argument is also exact-name-only after `...`.
 #' @param verbose logical; if `FALSE`, suppress informational messages and package-generated
 #'   warnings (default TRUE). When `FALSE`, messages about skipped saves or save
 #'   failures emitted by `st_save()` will not be shown.
 #' @param alias Optional stamp alias to target a specific stamp folder.
 #'   If `NULL` (default), uses the default alias. If the default alias does not
 #'   exist, an error is raised. Use aliases to operate across multiple stamp folders.
-#' @return invisibly, a list with path, metadata, and version_id (or skipped=TRUE)
+#' @return Invisibly, a new-save list with `path`, `metadata` and `version_id`.
+#'   An unchanged save returns `path`, `skipped = TRUE`, `reason` and a validated
+#'   retained `version_id`, with no receipt or descriptive metadata rewrite.
+#'   Request-aware and
+#'   semantic-schema-enabled save failures propagate; the legacy write-error
+#'   route may return NULL metadata/version_id rather than a successful save.
+#' @examples
+#' local({
+#'   root <- tempfile("stamp-save-")
+#'   old_opts <- st_opts_get()
+#'   old_alias <- st_alias_get()
+#'   on.exit({
+#'     suppressMessages(do.call(st_opts, old_opts))
+#'     if (!is.null(old_alias)) {
+#'       st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
+#'     }
+#'     unlink(root, recursive = TRUE)
+#'   }, add = TRUE)
+#'   st_opts_reset()
+#'   st_init(root, verbose = FALSE)
+#'   df <- data.frame(id = 1:3, value = c(10, 20, 30))
+#'   saved <- st_save(df, "table.rds", pk = "id", verbose = FALSE)
+#'   saved$version_id
+#'   st_load("table.rds", verbose = FALSE)
+#'   st_save(df, "table.rds", pk = "id", verbose = FALSE)$skipped
+#' })
 #' @export
 st_save <- function(
   x,
@@ -203,7 +288,9 @@ st_save <- function(
   unique = TRUE,
   verbose = TRUE,
   alias = NULL,
-  ...
+  ...,
+  request = NULL,
+  semantic_schema = NULL
 ) {
   # Input validation for verbose
   stopifnot(is.logical(verbose), length(verbose) == 1L, !is.na(verbose))
@@ -222,14 +309,34 @@ st_save <- function(
   versioning_alias <- norm$alias
   rel_path <- norm$rel_path
 
+  modern <- !is.null(request) || !is.null(semantic_schema)
+  semantic <- NULL
+  if (modern) {
+    inputs <- .st_save_inputs(
+      norm, request, semantic_schema, metadata, format, parents
+    )
+    request <- inputs$request
+    semantic <- inputs$semantic
+    semantic_schema <- semantic$schema
+    format <- inputs$format
+    if (!is.null(request)) parents <- request$parents
+  }
+
   # Primary-key handling for tabular objects
   if (!is.null(pk)) {
-    if (!is.data.frame(x)) {
+    if (!is.data.frame(x) ||
+        (is.environment(x) &&
+         isTRUE(st_opts("reference_copy_on_save", .get = TRUE)))) {
       cli::cli_abort("{.arg pk} supplied but object is not a data.frame.")
     }
     x <- st_set_pk(x, pk = pk, domain = domain, unique = unique)
   } else {
-    if (is.data.frame(x)) st_assert_pk(x) # sanity check for attached PK metadata
+    # Do not inspect attributes on unsupported classed pilot environments.
+    if (is.data.frame(x) &&
+        !(is.environment(x) &&
+          isTRUE(st_opts("reference_copy_on_save", .get = TRUE)))) {
+      st_assert_pk(x)
+    }
   }
 
   # Determine format
@@ -244,37 +351,68 @@ st_save <- function(
     )
   }
 
+  if (is.environment(x) &&
+      isTRUE(st_opts("reference_copy_on_save", .get = TRUE))) {
+    x <- .st_reference_copy_for_save(x, fmt, h)
+  }
+
+  attrs <- metadata$attrs %||% list()
+  if (is.list(attrs)) attrs$stamp_data_table <- NULL
+  if (fmt %in% c("rds", "qs2") && .st_is_dt(x)) {
+    if (!is.list(attrs)) {
+      cli::cli_abort("{.arg metadata$attrs} must be a list for data.table restoration metadata.")
+    }
+    attrs$stamp_data_table <- list(version = 1L, key = .st_data_table_key(x))
+  }
+
   # Prepare sanitized object (content-only for tabular data) for hashing & storage
   x_sanitized <- st_sanitize_for_hash(x)
-
-  # Decide if we should create a new version (hashes, code hash, etc.)
-  # Use sanitized object so decision aligns with stored content
-  # Use rel_path for the check so st_should_save can correctly locate the sidecar
-  dec <- st_should_save(
-    rel_path,
-    x = x_sanitized,
-    code = code,
-    alias = versioning_alias
-  )
-  if (!dec$save) {
-    if (isTRUE(verbose)) {
-      cli::cli_inform(c(
-        "v" = "Skip save (reason: {.field {dec$reason}}) for {.file {logical_path}}"
-      ))
-    }
-    return(invisible(list(
-      path = logical_path,
-      skipped = TRUE,
-      reason = dec$reason
-    )))
-  }
 
   # Ensure storage directory exists (idempotent)
   fs::dir_create(fs::path_dir(storage_path), recurse = TRUE)
 
   # Write + sidecar + catalog under a best-effort file lock
+  decision_error <- NULL
   out <- tryCatch(
     .st_with_lock(storage_path, {
+      # Change detection reads the live payload; serialize it with replacement.
+      dec <- tryCatch({
+        if (!modern && isTRUE(verbose)) {
+          st_should_save(rel_path, x = x, code = code,
+                         alias = versioning_alias)
+        } else if (!modern) {
+          suppressWarnings(st_should_save(
+            rel_path, x = x, code = code, alias = versioning_alias
+          ))
+        } else if (isTRUE(verbose)) {
+          st_should_save(rel_path, x = x, code = code,
+                         alias = versioning_alias, request = request,
+                         semantic_schema = semantic_schema, metadata = metadata)
+        } else {
+          suppressWarnings(st_should_save(
+            rel_path, x = x, code = code, alias = versioning_alias,
+            request = request, semantic_schema = semantic_schema,
+            metadata = metadata
+          ))
+        }
+      }, error = function(e) {
+        decision_error <<- e
+        stop(e)
+      })
+      if (modern && !dec$save &&
+          !identical(st_read_sidecar(rel_path, alias = versioning_alias)$format,
+                     fmt)) {
+        dec <- list(save = TRUE, reason = "format_changed")
+      }
+      if (!dec$save) {
+        if (isTRUE(verbose)) {
+          cli::cli_inform(c(
+            "v" = "Skip save (reason: {.field {dec$reason}}) for {.file {logical_path}}"
+          ))
+        }
+        list(path = logical_path, skipped = TRUE, reason = dec$reason,
+             version_id = .st_save_retained_pin(rel_path, versioning_alias))
+      } else {
       # 1) Atomic artifact write (overwrite-in-place policy lives here)
       .st_write_atomic(
         obj = x_sanitized,
@@ -322,17 +460,37 @@ st_save <- function(
           } else {
             NA_character_
           },
-          file_hash = if (isTRUE(st_opts("store_file_hash", .get = TRUE))) {
+          file_hash = if (modern ||
+                          isTRUE(st_opts("store_file_hash", .get = TRUE))) {
             st_hash_file(storage_path)
           } else {
             NA_character_
           },
           code_label = code_label %||% NA_character_,
           parents = parents %||% list(),
-          attrs = list()
+          attrs = attrs
         ),
-        metadata
+        metadata[names(metadata) != "attrs"]
       )
+      if (modern && !is.null(semantic$schema)) {
+        meta$semantic <- list(
+          schema = 1L,
+          definition = .st_proof_encode(semantic$schema),
+          values = .st_proof_encode(semantic$values)
+        )
+      }
+      if (!is.null(request)) {
+        meta$execution <- list(
+          schema = 1L, request = .st_proof_encode(request)
+        )
+      }
+      if (modern) {
+        meta$attrs$stamp <- list(
+          protocol = "stamp-sidecar-v1",
+          semantic = !is.null(semantic$schema), execution = !is.null(request),
+          sidecars = st_opts("meta_format", .get = TRUE) %||% "json"
+        )
+      }
 
       # Mirror PK/domain from the object into sidecar when applicable
       if (is.data.frame(x_sanitized)) {
@@ -347,8 +505,8 @@ st_save <- function(
       # 3) Sidecar write (should be atomic inside the helper)
       .st_write_sidecar(rel_path, meta, alias = versioning_alias)
 
-      # 4) Catalog snapshot + version commit
-      # Use logical_path in catalog (user-facing path)
+      # Allocate the immutable ID and finish its snapshot under the catalog
+      # lock before publishing the pointer, including same-clock collisions.
       vid <- .st_catalog_record_version(
         artifact_path = logical_path,
         format = fmt,
@@ -361,28 +519,23 @@ st_save <- function(
           alias = versioning_alias
         ),
         alias = versioning_alias,
-        parents = parents
-      )
-      # Defensive fallback: if for any reason the catalog helper returned
-      # an empty or non-character id, compute a stable local version id
-      # based on timestamp and available hashes so callers (and tests)
-      # receive a non-empty identifier.
-      if (!is.character(vid) || !nzchar(vid)) {
-        vid <- .st_version_id(
-          meta$created_at,
-          meta$content_hash,
-          meta$code_hash
-        )
-      }
-      .st_version_commit_files(
-        rel_path,
-        vid,
         parents = parents,
-        alias = versioning_alias
+        commit_files = function(version_id) {
+          .st_version_commit_files(
+            rel_path, version_id, parents = parents, alias = versioning_alias
+          )
+        }
       )
+      if (!is.character(vid) || length(vid) != 1L || is.na(vid) || !nzchar(vid)) {
+        cli::cli_abort("Save did not return a valid committed version ID.")
+      }
 
       # 5) Optional retention for this artifact
       .st_apply_retention(rel_path, alias = versioning_alias)
+      if (modern &&
+          !identical(.st_save_retained_pin(rel_path, versioning_alias), vid)) {
+        cli::cli_abort("Saved version is not available after retention.")
+      }
 
       if (isTRUE(verbose)) {
         cli::cli_inform(c(
@@ -390,8 +543,12 @@ st_save <- function(
         ))
       }
       list(path = logical_path, metadata = meta, version_id = vid)
+      }
     }),
     error = function(e) {
+      if (modern) stop(e)
+      # Decision errors propagated before locking; retain that error policy.
+      if (!is.null(decision_error)) stop(decision_error)
       # Best-effort: surface a warning and allow the function to fall back
       # to a safe return value rather than failing the whole process.
       if (isTRUE(verbose)) {
@@ -411,7 +568,7 @@ st_save <- function(
 
 
 #' Load an object from disk (format auto-detected; optional integrity checks)
-#' @param file path or st_path. Can be:
+#' @param file path. Can be:
 #'   - A bare filename (e.g., `"data.qs2"`) → loaded from `<alias_root>/data.qs2/data.qs2`
 #'   - A path with directory (e.g., `"results/model.rds"`) → loaded from `<alias_root>/results/model.rds/model.rds`
 #'   When using a path with directory and an explicit `alias`, the alias root must be
@@ -428,33 +585,43 @@ st_save <- function(
 #'   exist, an error is raised. Use aliases to operate across multiple stamp folders.
 #' @return the loaded object
 #' @details
+#' Native RDS/QS2 loads restore only an original data.table key recorded in the
+#' selected sidecar. The descriptor must have valid columns and agree with the
+#' existing row order; invalid metadata aborts rather than sorting the result.
+#' An absent legacy descriptor does not imply or create a key. This does not
+#' promise key fidelity for projected/combined partitions or arbitrary classes.
+#'
 #' The `version` argument allows you to load specific versions:
-#'   * `NULL` (default): loads the most recent version available.
-#'   * Negative integer (e.g., `-1`) or zero (`0`): loads that number of versions
-#'     before the most recent version. So, if `0`, it loads the current
-#'     version, which is equivalent to `NULL`. If `-1`, it will load the version
-#'     right before the current one, `-2` loads two versions before, and so on.
+#'   * `NULL` (default): loads the current live artifact.
+#'   * Zero (`0`): loads the latest committed snapshot, which can differ from an
+#'     edited or uncommitted live file.
+#'   * Negative integer: loads that many retained snapshots before the latest;
+#'     `-1` is previous, `-2` is two retained versions back, and so on.
 #'   * Positive numbers: Error.
 #'   * Character: treated as a specific version ID (e.g., "20250801T162739Z-d86e8").
 #'   * Interactive selection (e.g., `"select"`, `"pick"`, `"choose"`) is supported
 #'     and only non-interactive sessions must pass a concrete version id or negative
 #'     integer for relative selection.
 #' @examples
-#' \dontrun{
-#' # Basic usage: load latest version
-#' data <- st_load("data/mydata.rds")
-#'
-#' # Load previous version
-#' old_data <- st_load("data/mydata.rds", version = -1)
-#'
-#' # Load specific version by ID
-#' vid <- st_versions("data/mydata.rds")$version_id[3]
-#' specific <- st_load("data/mydata.rds", version = vid)
-#'
-#' # Interactive menu (in interactive sessions only)
-#' # Interactive selection is not supported in non-interactive contexts.
-#' # Pass explicit version id or a negative integer.
-#' }
+#' local({
+#'   root <- tempfile("stamp-load-")
+#'   old_opts <- st_opts_get()
+#'   old_alias <- st_alias_get()
+#'   on.exit({
+#'     suppressMessages(do.call(st_opts, old_opts))
+#'     if (!is.null(old_alias)) {
+#'       st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
+#'     }
+#'     unlink(root, recursive = TRUE)
+#'   }, add = TRUE)
+#'   st_opts_reset()
+#'   st_init(root, verbose = FALSE)
+#'   first <- st_save(1:3, "values.rds", verbose = FALSE)
+#'   st_save(4:6, "values.rds", verbose = FALSE)
+#'   st_load("values.rds", verbose = FALSE)
+#'   st_load("values.rds", version = -1, verbose = FALSE)
+#'   st_load("values.rds", version = first$version_id, verbose = FALSE)
+#' })
 #' @export
 st_load <- function(
   file,
@@ -515,14 +682,20 @@ st_load <- function(
 
   # Read sidecar once (we'll reuse it for verify, pk/schema, etc.)
   meta <- tryCatch(
-    st_read_sidecar(rel_path, alias = loading_alias),
+    if (isTRUE(verbose)) {
+      st_read_sidecar(rel_path, alias = loading_alias)
+    } else {
+      suppressWarnings(st_read_sidecar(rel_path, alias = loading_alias))
+    },
     error = function(e) NULL
   )
 
   # (1) Optional FILE integrity check: sidecar$file_hash vs current file hash
   if (isTRUE(st_opts("verify_on_load", .get = TRUE))) {
     if (
-      is.list(meta) && is.character(meta$file_hash) && nzchar(meta$file_hash)
+      is.list(meta) && is.character(meta$file_hash) &&
+        length(meta$file_hash) == 1L && !is.na(meta$file_hash) &&
+        nzchar(meta$file_hash)
     ) {
       now <- tryCatch(st_hash_file(storage_path), error = function(e) {
         NA_character_
@@ -546,6 +719,7 @@ st_load <- function(
     if (
       is.list(meta) &&
         is.character(meta$content_hash) &&
+        length(meta$content_hash) == 1L && !is.na(meta$content_hash) &&
         nzchar(meta$content_hash)
     ) {
       h_now <- tryCatch(st_hash_obj(res), error = function(e) NA_character_)
@@ -609,6 +783,8 @@ st_load <- function(
     attr(res, "stamp_domain") <- meta$domain
   }
 
+  res <- .st_restore_data_table_key(res, meta, fmt)
+
   if (isTRUE(verbose)) {
     cli::cli_inform(c(
       "v" = "Loaded [{.field {fmt}}] \u2190 {.file {logical_path}}"
@@ -626,6 +802,25 @@ st_load <- function(
 #'   - catalog: list(latest_version_id, n_versions)
 #'   - snapshot_dir: absolute path to latest version dir (or NA)
 #'   - parents: list(...) parsed from latest version's parents.json (if any)
+#' @examples
+#' local({
+#'   root <- tempfile("stamp-info-")
+#'   old_opts <- st_opts_get()
+#'   old_alias <- st_alias_get()
+#'   on.exit({
+#'     suppressMessages(do.call(st_opts, old_opts))
+#'     if (!is.null(old_alias)) {
+#'       st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
+#'     }
+#'     unlink(root, recursive = TRUE)
+#'   }, add = TRUE)
+#'   st_opts_reset()
+#'   st_init(root, verbose = FALSE)
+#'   st_save(1:3, "values.rds", verbose = FALSE)
+#'   info <- st_info("values.rds")
+#'   info$catalog
+#'   info$sidecar$content_hash
+#' })
 #' @export
 st_info <- function(path, alias = NULL) {
   # Normalize path using new helper
@@ -665,6 +860,8 @@ st_info <- function(path, alias = NULL) {
 
 #' List registered stamp aliases in the current session
 #' @return data.frame with columns: alias, root, state_dir, stamp_path
+#' @examples
+#' st_alias_list()
 #' @export
 st_alias_list <- function() {
   ns <- rlang::env_names(.stamp_aliases)
@@ -701,7 +898,10 @@ st_alias_list <- function() {
 
 #' Get a registered alias configuration
 #' @param alias Optional alias; if NULL, uses "default"
-#' @return list(root, state_dir, stamp_path) or NULL if not found
+#' @return A list with `root`, `state_dir` and `stamp_path`, or `NULL` if the
+#'   alias is not registered.
+#' @examples
+#' st_alias_get()
 #' @export
 st_alias_get <- function(alias = NULL) {
   .st_alias_get(alias)
@@ -716,6 +916,21 @@ st_alias_get <- function(alias = NULL) {
 #'
 #' @param alias Character alias to make the session default.
 #' @return Invisibly returns the alias.
+#' @examples
+#' local({
+#'   root <- tempfile("stamp-switch-")
+#'   old_alias <- st_alias_get()
+#'   on.exit({
+#'     if (!is.null(old_alias)) {
+#'       st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
+#'     }
+#'     unlink(root, recursive = TRUE)
+#'   }, add = TRUE)
+#'   alias <- basename(root)
+#'   st_init(root, alias = alias, verbose = FALSE)
+#'   st_switch(alias)
+#'   st_alias_get()
+#' })
 #' @export
 st_switch <- function(alias) {
   stopifnot(is.character(alias), length(alias) == 1L, nzchar(alias))
@@ -742,16 +957,19 @@ st_switch <- function(alias) {
 #'
 #' @param file Character path to the artifact to restore. Can be:
 #'   \itemize{
-#'     \item Bare filename (e.g., "data.qs2") - stored in <root>/data.qs2/
-#'     \item Relative path with subdirs (e.g., "results/model.rds") - stored in <root>/results/model.rds/
+#'     \item Bare filename (e.g., "data.qs2") - stored in `<root>/data.qs2/`
+#'     \item Relative path with subdirs (e.g., "results/model.rds") - stored in `<root>/results/model.rds/`
 #'     \item Absolute path under project root - converted to relative for versioning
 #'   }
 #' @param version Version identifier to restore to. Can be:
 #'   \itemize{
 #'     \item A specific version_id string
-#'     \item "latest" - most recent version
-#'     \item "oldest" - first saved version
-#'     \item Integer offset from latest (1 = previous, 2 = two versions back, etc.)
+#'     \item "latest" - latest committed snapshot, equivalent to 0
+#'     \item "oldest" - oldest retained snapshot (the default)
+#'     \item Non-positive integer offset (0 = latest, -1 = previous,
+#'       -2 = two retained versions back, etc.)
+#'     \item Deprecated positive position (1 = latest, 2 = previous, etc.).
+#'       These retain their old meaning with a deprecation warning.
 #'   }
 #' @param verbose Logical; if TRUE, prints informative messages.
 #' @param alias Optional stamp alias to target a specific stamp folder.
@@ -770,24 +988,36 @@ st_switch <- function(alias) {
 #' This allows you to revert changes by restoring to any previous version.
 #' The restoration itself becomes a new version in the history, so you can
 #' always go forward again if needed.
+#' A failed save is reported as a restore error rather than a successful restore.
+#'
+#' Numeric offsets count through retained history in the order returned by
+#' \code{st_versions()}. Zero selects the latest committed snapshot, which may
+#' differ from an edited or uncommitted live file. Positive positions are
+#' deprecated and will be removed in a future release. Replace a positive
+#' position \code{p} with \code{1 - p} to select the same snapshot. Deprecation
+#' warnings are not suppressed by \code{verbose = FALSE}. The default remains
+#' \code{version = "oldest"}.
 #'
 #' @examples
-#' \dontrun{
-#' # Initialize and create some versions
-#' st_init()
-#' df1 <- data.frame(x = 1:5)
-#' st_save(df1, "data.qs2")
-#'
-#' df2 <- data.frame(x = 6:10)
-#' st_save(df2, "data.qs2")
-#'
-#' # Restore to previous version
-#' st_restore("data.qs2", version = "oldest")
-#'
-#' # Or restore to a specific version ID
-#' versions <- st_versions("data.qs2")
-#' st_restore("data.qs2", version = versions$version_id[1])
-#' }
+#' local({
+#'   root <- tempfile("stamp-restore-")
+#'   old_opts <- st_opts_get()
+#'   old_alias <- st_alias_get()
+#'   on.exit({
+#'     suppressMessages(do.call(st_opts, old_opts))
+#'     if (!is.null(old_alias)) {
+#'       st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
+#'     }
+#'     unlink(root, recursive = TRUE)
+#'   }, add = TRUE)
+#'   st_opts_reset()
+#'   st_init(root, verbose = FALSE)
+#'   st_save(1:3, "values.rds", verbose = FALSE)
+#'   st_save(4:6, "values.rds", verbose = FALSE)
+#'   restored <- st_restore("values.rds", version = -1, verbose = FALSE)
+#'   restored
+#'   st_load("values.rds", verbose = FALSE)
+#' })
 #'
 #' @seealso \code{\link{st_load_version}}, \code{\link{st_versions}}, \code{\link{st_save}}
 #' @export
@@ -821,14 +1051,28 @@ st_restore <- function(
     ...
   )
 
-  # Save it back (this creates a new version and updates the artifact)
-  st_save(
-    obj,
-    file = file,
-    verbose = FALSE,
-    alias = versioning_alias,
-    ...
-  )
+  # Use the snapshot's recorded writer, not a potentially changed default.
+  vdir <- .st_version_dir(rel_path, version_id, alias = versioning_alias)
+  json <- fs::path(vdir, "sidecar.json")
+  qs2 <- fs::path(vdir, "sidecar.qs2")
+  meta <- tryCatch({
+    if (fs::file_exists(json)) {
+      jsonlite::read_json(json, simplifyVector = TRUE)
+    } else if (fs::file_exists(qs2)) {
+      .st_read_qs2(qs2)
+    } else {
+      NULL
+    }
+  }, error = function(e) NULL)
+  if (!is.list(meta)) meta <- NULL
+  save_args <- list(...)
+  if (is.null(save_args$format)) save_args$format <- meta$format
+  saved <- do.call(st_save, c(list(
+    x = obj, file = file, verbose = FALSE, alias = versioning_alias
+  ), save_args))
+  if (!isTRUE(saved$skipped) && is.null(saved$version_id)) {
+    cli::cli_abort("Restore failed while saving {.file {file}}.")
+  }
 
   if (isTRUE(verbose)) {
     cli::cli_inform(c(
@@ -846,43 +1090,54 @@ st_restore <- function(
 #'
 #' @param version Version to restore. Can be specified as:
 #'   \itemize{
-#'     \item Integer offset from latest (1 = current/latest, 2 = previous, 3 = two versions back, etc.)
+#'     \item Non-positive integer offset (0 = latest, -1 = previous, etc.)
+#'     \item Deprecated positive position (1 = latest, 2 = previous, etc.)
 #'     \item Character string "latest" for the most recent version
-#'     \item Character string "oldest" for the first saved version
+#'     \item Character string "oldest" for the oldest retained version
 #'     \item Version ID string from the version history
 #'   }
-#' @note When using integer offsets, version = 1 restores the current/latest version,
-#'   which is equivalent to specifying version = "latest". This allows for consistent
-#'   offset-based indexing where higher numbers represent older versions.
+#' @note Offsets count through retained snapshots, newest first. Positive
+#'   positions retain their old meaning with a deprecation warning; replace
+#'   position \code{p} with offset \code{1 - p}. The public restore default is
+#'   unchanged. No stored version IDs or snapshots are modified by resolution.
 #' @param versions_df data.frame from st_versions() with version_id column
 #' @param file Original file path for error messages
 #' @return Character scalar version_id
 #' @keywords internal
 #' @importFrom utils head
 .st_resolve_version_identifier <- function(version, versions_df, file) {
-  # Numeric: treat as offset from latest (1 = current, 2 = previous, 3 = two back, etc.)
+  n_versions <- nrow(versions_df)
+  if (n_versions == 0L) {
+    cli::cli_abort("No versions found for {.file {file}}.")
+  }
+
   if (is.numeric(version)) {
-    if (length(version) != 1L || version != as.integer(version)) {
-      cli::cli_abort("Numeric version must be a single integer offset.")
+    if (length(version) != 1L || is.na(version) ||
+        !is.finite(version) || version != trunc(version)) {
+      cli::cli_abort("Numeric version must be a single finite integer offset.")
     }
-    offset <- as.integer(version)
-    if (offset < 1 || offset > nrow(versions_df)) {
+    legacy <- version > 0
+    index <- if (legacy) version else 1 - version
+    if (index < 1 || index > n_versions) {
       cli::cli_abort(
         c(
-          "Version offset {.val {offset}} out of range. Available versions: 1-{nrow(versions_df)}.",
-          "i" = paste0(
-            "See available versions with {.fn st_versions}: {.code print(st_versions(\"",
-            file,
-            "\"))}"
-          )
+          "Version offset {.val {version}} out of range for {n_versions} retained version{?s}.",
+          "i" = "Use offsets from {.val {1 - n_versions}} to {.val {0}}; see {.fn st_versions}."
         )
       )
     }
-    return(versions_df$version_id[offset])
+    if (legacy) {
+      cli::cli_warn(c(
+        "Positive numeric restore selectors are deprecated.",
+        "i" = "Use {.code version = {1 - version}} to select the same snapshot.",
+        "i" = "Positive selectors retain their old meaning until removal in a future release."
+      ), class = c("stamp_deprecated_positive_version", "deprecatedWarning"))
+    }
+    return(versions_df$version_id[index])
   }
 
   # Character: keywords or specific version_id
-  if (!is.character(version) || length(version) != 1L) {
+  if (!is.character(version) || length(version) != 1L || is.na(version)) {
     cli::cli_abort(
       "Version must be a single value: integer, 'latest', 'oldest', or version_id string."
     )
@@ -921,7 +1176,26 @@ st_restore <- function(
 #' Explain why an artifact would change
 #' @inheritParams st_changed
 #' @param alias Optional stamp alias to target a specific stamp folder.
-#' @return Character scalar: "no_change", "missing_artifact", "missing_meta", or e.g. "content+code"
+#' @return Character scalar: "no_change", "missing_artifact", "missing_meta",
+#'   "metadata" for an original data.table key change, or a combined reason.
+#' @examples
+#' local({
+#'   root <- tempfile("stamp-reason-")
+#'   old_opts <- st_opts_get()
+#'   old_alias <- st_alias_get()
+#'   on.exit({
+#'     suppressMessages(do.call(st_opts, old_opts))
+#'     if (!is.null(old_alias)) {
+#'       st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
+#'     }
+#'     unlink(root, recursive = TRUE)
+#'   }, add = TRUE)
+#'   st_opts_reset()
+#'   st_init(root, verbose = FALSE)
+#'   st_save(1:3, "values.rds", verbose = FALSE)
+#'   st_changed_reason("values.rds", x = 1:3)
+#'   st_changed_reason("values.rds", x = 4:6)
+#' })
 #' @export
 st_changed_reason <- function(
   path,
@@ -932,13 +1206,11 @@ st_changed_reason <- function(
 ) {
   mode <- match.arg(mode)
   # Delegate directly to st_changed(), which normalizes the path internally
-  res <- st_changed(
-    path,
-    x = x,
-    code = code,
-    mode = mode,
-    alias = alias
-  )
+  res <- if (missing(x)) {
+    st_changed(path, code = code, mode = mode, alias = alias)
+  } else {
+    st_changed(path, x = x, code = code, mode = mode, alias = alias)
+  }
   res$reason
 }
 
@@ -946,15 +1218,161 @@ st_changed_reason <- function(
 #' Uses versioning policy and code-change rule.
 #' @inheritParams st_changed
 #' @param alias Optional stamp alias to target a specific stamp folder.
-#' @return list(save = <lgl>, reason = <chr>, latest_version_id = <chr or NA>)
+#' @param request Optional complete requested proof for the supplied result.
+#'   Invalid or incomparable proof raises `stamp_blocked_request` before writes.
+#'   This is a save comparator, not permission to skip builder execution or a
+#'   replacement for durable failure gates in [st_rebuild()].
+#' @param semantic_schema Optional named semantic field descriptors.
+#' @param metadata Named metadata list supplying declared semantic values.
+#' @return A list with `save` and `reason`. Request-aware results additionally
+#'   contain `latest_version_id` (a validated character pin on skip, otherwise
+#'   a character pin or `NA_character_`) and `decision` (`"run"` or `"skip"`).
+#'   Blocked requests raise `stamp_blocked_request` carrying `decision =
+#'   "blocked"` and `reason`, never a successful result/output pin. NULL request
+#'   preserves the legacy return shape.
+#' @examples
+#' local({
+#'   root <- tempfile("stamp-should-save-")
+#'   old_opts <- st_opts_get()
+#'   old_alias <- st_alias_get()
+#'   on.exit({
+#'     suppressMessages(do.call(st_opts, old_opts))
+#'     if (!is.null(old_alias)) {
+#'       st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
+#'     }
+#'     unlink(root, recursive = TRUE)
+#'   }, add = TRUE)
+#'   st_opts_reset()
+#'   st_init(root, verbose = FALSE)
+#'   st_should_save("values.rds", x = 1:3)
+#'   st_save(1:3, "values.rds", verbose = FALSE)
+#'   st_should_save("values.rds", x = 1:3)
+#'   st_should_save("values.rds", x = 4:6)
+#' })
 #' @export
 # Returns list(save, reason)
-st_should_save <- function(path, x = NULL, code = NULL, alias = NULL) {
+st_should_save <- function(path, x = NULL, code = NULL, alias = NULL,
+                           request = NULL, semantic_schema = NULL,
+                           metadata = list()) {
   # Normalize path
   norm <- .st_normalize_user_path(path, alias = alias, must_exist = FALSE)
   storage_path <- norm$storage_path
   rel_path <- norm$rel_path
   versioning_alias <- norm$alias
+
+  if (!is.null(request) || !is.null(semantic_schema)) {
+    inputs <- .st_save_inputs(norm, request, semantic_schema, metadata)
+    request <- inputs$request
+    result <- function(save, reason, pin = NA_character_) {
+      out <- list(save = save, reason = reason)
+      if (!is.null(request)) {
+        out$latest_version_id <- pin
+        out$decision <- if (save) "run" else "skip"
+      }
+      return(out)
+    }
+    if (!fs::file_exists(storage_path)) {
+      previous <- st_latest(rel_path, alias = versioning_alias)
+      if (!is.na(previous)) {
+        tryCatch(
+          .st_execution_validate_pin(rel_path, previous, versioning_alias),
+          error = function(e) {
+            if (!is.null(request)) {
+              .st_save_block("invalid_state", conditionMessage(e))
+            }
+            stop(e)
+          }
+        )
+      }
+      return(result(TRUE, "missing_artifact"))
+    }
+    meta <- tryCatch(
+      st_read_sidecar(rel_path, alias = versioning_alias),
+      error = function(e) {
+        if (!is.null(request)) {
+          .st_save_block("invalid_state", conditionMessage(e))
+        }
+        stop(e)
+      }
+    )
+    if (is.na(st_latest(rel_path, alias = versioning_alias))) {
+      return(result(TRUE, "missing_saved_proof"))
+    }
+    pin <- tryCatch(
+      .st_save_retained_pin(rel_path, versioning_alias),
+      error = function(e) {
+        if (!is.null(request)) {
+          .st_save_block("invalid_state", conditionMessage(e))
+        }
+        stop(e)
+      }
+    )
+    if (is.null(meta)) {
+      if (!is.null(request)) {
+        .st_save_block("invalid_state", "Required current metadata are absent.")
+      }
+      cli::cli_abort("Required current metadata are absent.")
+    }
+    old_semantic <- if (!.st_sidecar_is_modern(meta) ||
+                         !meta$attrs$stamp$semantic) {
+      list(schema = NULL, values = list())
+    } else {
+      list(schema = .st_proof_decode(meta$semantic$definition),
+           values = .st_proof_decode(meta$semantic$values))
+    }
+    saved <- NULL
+    if (!is.null(request) && .st_sidecar_is_modern(meta) &&
+        meta$attrs$stamp$execution) {
+      saved <- tryCatch(
+        .st_request_normalize(
+          .st_proof_decode(meta$execution$request), alias = versioning_alias
+        ),
+        error = function(e) .st_save_block("invalid_state", conditionMessage(e))
+      )
+      if (!identical(saved$path, as.character(norm$logical_path)) ||
+          !identical(saved$format, meta$format) ||
+          !identical(saved$semantic_schema, old_semantic$schema) ||
+          !identical(saved$semantic, old_semantic$values) ||
+          !identical(saved$parents, .st_parents_normalize(meta$parents))) {
+        .st_save_block("invalid_state", "Saved request and sidecar disagree.")
+      }
+      common <- intersect(names(saved$components), names(request$components))
+      for (name in common) {
+        old <- saved$components[[name]]
+        new <- request$components[[name]]
+        if (!identical(old$algorithm, new$algorithm) ||
+            !identical(old$schema, new$schema)) {
+          .st_save_block("incomparable_proof", "Component proofs disagree.")
+        }
+      }
+    }
+    if (!identical(inputs$semantic, old_semantic)) {
+      return(result(TRUE, "semantic_changed", pin))
+    }
+    if (!is.null(request)) {
+      if (!identical(meta$format, request$format)) {
+        return(result(TRUE, "format_changed", pin))
+      }
+      if (is.null(saved)) {
+        return(result(TRUE, "missing_saved_proof", pin))
+      }
+      if (!identical(saved$components, request$components) ||
+          !identical(saved$required_components, request$required_components)) {
+        return(result(TRUE, "request_changed", pin))
+      }
+    }
+    changed <- if (missing(x)) {
+      st_changed(path, code = code, mode = "any", alias = versioning_alias)
+    } else {
+      st_changed(path, x = x, code = code, mode = "any",
+                 alias = versioning_alias)
+    }
+    if (changed$changed) return(result(TRUE, changed$reason, pin))
+    if (identical(st_opts("versioning", .get = TRUE), "timestamp")) {
+      return(result(TRUE, "policy_timestamp", pin))
+    }
+    return(result(FALSE, "no_change_policy", pin))
+  }
 
   # First write always allowed
   if (!fs::file_exists(storage_path)) {
@@ -971,13 +1389,11 @@ st_should_save <- function(path, x = NULL, code = NULL, alias = NULL) {
 
   # Policy: by default write when content OR code changed
   # (per earlier decision; no extra option needed)
-  res <- st_changed(
-    path,
-    x = x,
-    code = code,
-    mode = "any",
-    alias = versioning_alias
-  )
+  res <- if (missing(x)) {
+    st_changed(path, code = code, mode = "any", alias = versioning_alias)
+  } else {
+    st_changed(path, x = x, code = code, mode = "any", alias = versioning_alias)
+  }
   if (res$changed) {
     return(list(save = TRUE, reason = res$reason))
   }
@@ -993,6 +1409,67 @@ st_should_save <- function(path, x = NULL, code = NULL, alias = NULL) {
 
   # default: no change → skip
   list(save = FALSE, reason = "no_change_policy")
+}
+
+.st_save_block <- function(reason, message) {
+  cli::cli_abort(message, class = "stamp_blocked_request",
+                 decision = "blocked", reason = reason)
+}
+
+.st_save_retained_pin <- function(path, alias) {
+  pin <- st_latest(path, alias = alias)
+  if (!is.character(pin) || length(pin) != 1L || is.na(pin) || !nzchar(pin)) {
+    cli::cli_abort("No validated retained version is available.")
+  }
+  binding <- .st_execution_validate_pin(path, pin, alias = alias)
+  if (!.st_execution_current(binding)) {
+    cli::cli_abort("Current storage disagrees with the retained version.")
+  }
+  return(pin)
+}
+
+.st_save_inputs <- function(norm, request, semantic_schema, metadata,
+                            format = NULL, parents = NULL) {
+  if (!is.null(request)) {
+    request <- .st_request_normalize(request, alias = norm$alias)
+    if (!identical(request$path, as.character(norm$logical_path))) {
+      .st_save_block("invalid_request", "Request path differs from save path.")
+    }
+    if (!is.null(format) && !identical(format, request$format)) {
+      .st_save_block("invalid_request", "Save format differs from request.")
+    }
+    format <- request$format
+    if (!is.null(parents)) {
+      explicit <- request
+      explicit$parents <- parents
+      explicit$root <- length(parents) == 0L
+      explicit <- .st_request_normalize(explicit, alias = norm$alias)
+      if (!identical(explicit$parents, request$parents)) {
+        .st_save_block("invalid_request", "Save parents differ from request.")
+      }
+    }
+    if (!is.null(semantic_schema)) {
+      declared <- .st_semantic_validate(semantic_schema, metadata)
+      if (!identical(declared$schema, request$semantic_schema)) {
+        .st_save_block("invalid_request", "Save semantic schema differs.")
+      }
+    }
+    semantic_schema <- request$semantic_schema
+  }
+  semantic <- .st_semantic_validate(semantic_schema, metadata)
+  if (!is.null(request)) {
+    if (!identical(semantic$values, request$semantic)) {
+      .st_save_block("invalid_request", "Save semantic values differ.")
+    }
+    for (parent in request$parents) {
+      tryCatch(
+        .st_execution_validate_pin(parent$path, parent$version_id,
+                                   alias = norm$alias, require_checksum = TRUE),
+        error = function(e) .st_save_block("missing_parent", conditionMessage(e))
+      )
+    }
+  }
+  return(list(request = request, semantic = semantic, format = format))
 }
 
 #' @keywords internal
@@ -1012,13 +1489,11 @@ st_should_save <- function(path, x = NULL, code = NULL, alias = NULL) {
     stop("Temp file not created: ", tmp, call. = FALSE)
   }
   if (fs::file_exists(path)) {
-    if (isTRUE(overwrite)) {
-      fs::file_delete(path) # atomic move below requires dest not to exist
-    } else {
+    if (!isTRUE(overwrite)) {
       stop("Destination exists and overwrite = FALSE: ", path, call. = FALSE)
     }
   }
-  fs::file_move(tmp, path) # atomic on same filesystem
+  fs::file_move(tmp, path) # same-filesystem rename replaces the destination
   invisible(path)
 }
 
@@ -1036,6 +1511,9 @@ st_should_save <- function(path, x = NULL, code = NULL, alias = NULL) {
   if (requireNamespace("filelock", quietly = TRUE)) {
     dir.create(dirname(lockfile), recursive = TRUE, showWarnings = FALSE)
     lock <- filelock::lock(lockfile, timeout = 5000) # 5s
+    if (is.null(lock)) {
+      cli::cli_abort("Could not acquire lock for {.file {path}} (timeout).")
+    }
     on.exit(try(filelock::unlock(lock), silent = TRUE), add = TRUE)
     eval(substitute(expr), envir = eval_env)
   } else {

@@ -25,10 +25,15 @@ or override an existing one. Handlers must be functions with the
 expected signatures documented below.
 }
 \examples{
-st_register_format(
-  "txt",
-  read  = function(p, ...) readLines(p, ...),
-  write = function(x, p, ...) writeLines(x, p, ...),
-  extensions = "txt"
-)
+local({
+  # Register a session-local format under a unique name.
+  name <- basename(tempfile("stamp-text-"))
+  st_register_format(
+    name,
+    read = function(path, ...) readLines(path, ...),
+    write = function(x, path, ...) writeLines(x, path, ...),
+    extensions = name
+  )
+  name \%in\% st_formats()
+})
 }

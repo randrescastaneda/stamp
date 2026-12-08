@@ -2,7 +2,7 @@
 .Rhistory
 .RData
 .Ruserdata
-docs
+/docs/
 inst/doc
 .vscode/*
 inst/pkgdown/BS5/assets/headroom.min.js
@@ -20,6 +20,10 @@ test_vignettes_individual.R
 /doc/
 /Meta/
 
+# R CMD build / check artifacts
+*.Rcheck/
+/*.tar.gz
+
 # Compound GPID managed items (junctions + copied file - do not commit)
 .github/prompts/
 .github/skills/
@@ -27,8 +31,4 @@ test_vignettes_individual.R
 .github/instructions/
 .github/copilot-instructions.md
 
-# Compound GPID local config (user-specific, never commit)
-compound-gpid.local.md
-# Compound GPID knowledge base (local thinking artifacts, typically not committed)
-.cg-docs/
 

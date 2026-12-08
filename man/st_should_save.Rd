@@ -5,21 +5,64 @@
 \title{Decide if a save should proceed given current st_opts()
 Uses versioning policy and code-change rule.}
 \usage{
-st_should_save(path, x = NULL, code = NULL, alias = NULL)
+st_should_save(
+  path,
+  x = NULL,
+  code = NULL,
+  alias = NULL,
+  request = NULL,
+  semantic_schema = NULL,
+  metadata = list()
+)
 }
 \arguments{
 \item{path}{Artifact path on disk.}
 
-\item{x}{Current in-memory object (for content comparison).}
+\item{x}{Current in-memory object for content comparison. Omit this argument
+to leave content unchecked. Explicitly supplying \code{x = NULL} compares the
+stored content with the R value \code{NULL}; it does not omit the comparison.}
 
 \item{code}{Optional function/expression/character (for code comparison).}
 
 \item{alias}{Optional stamp alias to target a specific stamp folder.}
+
+\item{request}{Optional complete requested proof for the supplied result.
+Invalid or incomparable proof raises \code{stamp_blocked_request} before writes.
+This is a save comparator, not permission to skip builder execution or a
+replacement for durable failure gates in \code{\link[=st_rebuild]{st_rebuild()}}.}
+
+\item{semantic_schema}{Optional named semantic field descriptors.}
+
+\item{metadata}{Named metadata list supplying declared semantic values.}
 }
 \value{
-list(save = \if{html}{\out{<lgl>}}, reason = \if{html}{\out{<chr>}}, latest_version_id = \if{html}{\out{<chr or NA>}})
+A list with \code{save} and \code{reason}. Request-aware results additionally
+contain \code{latest_version_id} (a validated character pin on skip, otherwise
+a character pin or \code{NA_character_}) and \code{decision} (\code{"run"} or \code{"skip"}).
+Blocked requests raise \code{stamp_blocked_request} carrying \code{decision = "blocked"} and \code{reason}, never a successful result/output pin. NULL request
+preserves the legacy return shape.
 }
 \description{
 Decide if a save should proceed given current st_opts()
 Uses versioning policy and code-change rule.
+}
+\examples{
+local({
+  root <- tempfile("stamp-should-save-")
+  old_opts <- st_opts_get()
+  old_alias <- st_alias_get()
+  on.exit({
+    suppressMessages(do.call(st_opts, old_opts))
+    if (!is.null(old_alias)) {
+      st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
+    }
+    unlink(root, recursive = TRUE)
+  }, add = TRUE)
+  st_opts_reset()
+  st_init(root, verbose = FALSE)
+  st_should_save("values.rds", x = 1:3)
+  st_save(1:3, "values.rds", verbose = FALSE)
+  st_should_save("values.rds", x = 1:3)
+  st_should_save("values.rds", x = 4:6)
+})
 }
