@@ -114,6 +114,7 @@ articles:
 # Its URL was linked from the README and is likely indexed.
 redirects:
   - ["articles/partitions.html", "index.html"]
+  - ["LICENSE.html", "LICENSE-text.html"]
   - ["dev/index.html", "index.html"]
   - ["dev/articles/index.html", "articles/index.html"]
   - ["dev/reference/index.html", "reference/index.html"]

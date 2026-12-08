@@ -126,6 +126,6 @@ Save to RDS, QS2, Parquet, CSV, JSON, or FST. The file extension selects the for
 
 <div class="stamp-project-links">
   <a href="authors.html#citation">Cite stamp</a>
-  <a href="LICENSE.html">License</a>
+  <a href="LICENSE-text.html">License</a>
   <a href="https://github.com/randrescastaneda/stamp/issues">Report an issue</a>
 </div>
