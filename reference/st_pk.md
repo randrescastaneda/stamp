@@ -36,3 +36,17 @@ st_pk(x = NULL, keys, validate = TRUE, check_unique = FALSE)
 ## Value
 
 A list with element `keys` containing the canonical character vector.
+
+## Examples
+
+``` r
+df <- data.frame(id = 1:3, value = c(10, 20, 30))
+st_pk(df, keys = "id", check_unique = TRUE)
+#> $keys
+#> [1] "id"
+#> 
+st_pk(keys = c("country", "year", "country"))
+#> $keys
+#> [1] "country" "year"   
+#> 
+```

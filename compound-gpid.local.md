@@ -1,0 +1,15 @@
+# Compound GPID — Project Config
+
+This file configures Compound GPID for this project. It is gitignored
+and local to your machine.
+
+## Language: R
+
+## Project Type: Package
+
+## Review Depth: Standard
+
+## Notes
+
+R package (stamp) — artifact versioning and metadata management for data
+science workflows.

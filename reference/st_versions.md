@@ -55,3 +55,30 @@ A `data.frame` or `data.table` with columns:
   Character sidecar format present: "json", "qs2", "both", or "none".
 
 An empty table is returned when no versions exist for the given path.
+
+## Examples
+
+``` r
+local({
+  root <- tempfile("stamp-versions-")
+  old_opts <- st_opts_get()
+  old_alias <- st_alias_get()
+  on.exit({
+    suppressMessages(do.call(st_opts, old_opts))
+    if (!is.null(old_alias)) {
+      st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
+    }
+    unlink(root, recursive = TRUE)
+  }, add = TRUE)
+  st_opts_reset()
+  st_init(root, verbose = FALSE)
+  st_save(1:3, "values.rds", verbose = FALSE)
+  st_save(4:6, "values.rds", verbose = FALSE)
+  versions <- st_versions("values.rds")
+  versions[, c("version_id", "size_bytes", "created_at"), with = FALSE]
+})
+#>          version_id size_bytes                  created_at
+#>              <char>      <num>                      <char>
+#> 1: 2a9c36c0a2d6e8f1        122 2026-12-08T17:26:46.673337Z
+#> 2: 137f71553aa359ec        121 2026-12-08T17:26:46.655491Z
+```

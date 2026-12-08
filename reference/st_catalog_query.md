@@ -65,12 +65,31 @@ to query all versions for a single artifact.
 ## Examples
 
 ``` r
-if (FALSE) { # \dontrun{
-# Query all latest versions in a named alias
-latest <- st_catalog_query(alias = "my_project")
-nrow(latest)  # one row per artifact
-
-# Use default alias
-latest <- st_catalog_query()
-} # }
+local({
+  root <- tempfile("stamp-catalog-")
+  old_opts <- st_opts_get()
+  old_alias <- st_alias_get()
+  on.exit({
+    suppressMessages(do.call(st_opts, old_opts))
+    if (!is.null(old_alias)) {
+      st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
+    }
+    unlink(root, recursive = TRUE)
+  }, add = TRUE)
+  st_opts_reset()
+  st_init(root, verbose = FALSE)
+  st_save(1:3, "values.rds", verbose = FALSE)
+  st_save(4:6, "values.rds", verbose = FALSE)
+  st_save(list(total = 15L), "summary.rds", verbose = FALSE)
+  latest <- st_catalog_query()
+  latest[, c("path", "version_id", "size_bytes"), with = FALSE]
+})
+#>                                                      path       version_id
+#>                                                    <char>           <char>
+#> 1:  /tmp/RtmpZmTDOA/stamp-catalog-1c8116ba09b7/values.rds 80ec8848338d393e
+#> 2: /tmp/RtmpZmTDOA/stamp-catalog-1c8116ba09b7/summary.rds 315aa3fa68f3bdd3
+#>    size_bytes
+#>         <num>
+#> 1:        122
+#> 2:        133
 ```

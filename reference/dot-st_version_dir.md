@@ -1,7 +1,7 @@
 # Version directory for an artifact (internal)
 
 Compute the version directory path for a file. New structure:
-\<data_folder\>/\<rel_path\>/versions/\<version_id\>
+`<data_folder>/<rel_path>/versions/<version_id>`
 
 ## Usage
 

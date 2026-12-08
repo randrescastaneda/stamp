@@ -36,12 +36,18 @@ Invisibly returns `TRUE` on success.
 ## Examples
 
 ``` r
-st_register_format(
-  "txt",
-  read  = function(p, ...) readLines(p, ...),
-  write = function(x, p, ...) writeLines(x, p, ...),
-  extensions = "txt"
-)
-#> ✔ Registered format txt
-#>   extensions: .txt
+local({
+  # Register a session-local format under a unique name.
+  name <- basename(tempfile("stamp-text-"))
+  st_register_format(
+    name,
+    read = function(path, ...) readLines(path, ...),
+    write = function(x, path, ...) writeLines(x, path, ...),
+    extensions = name
+  )
+  name %in% st_formats()
+})
+#> ✔ Registered format stamp-text-1c816aad16db
+#>   extensions: .stamp-text-1c816aad16db
+#> [1] TRUE
 ```

@@ -25,10 +25,10 @@ Character scalar absolute path to the file storage directory
 
 ## Details
 
-Structure: /\<rel_path\>/
+Structure: `<root>/<rel_path>/`
 
 Examples:
 
-- rel_path: "data.qs2" → storage: /data.qs2/
+- rel_path: "data.qs2" → storage: `<root>/data.qs2/`
 
-- rel_path: "dirA/file.qs" → storage: /dirA/file.qs/
+- rel_path: "dirA/file.qs" → storage: `<root>/dirA/file.qs/`

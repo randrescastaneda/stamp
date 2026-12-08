@@ -17,6 +17,12 @@ if (dev_mode && requireNamespace("pkgload", quietly = TRUE)) {
 
     ## loading with library
 
+``` r
+
+old_opts <- st_opts_get()
+old_alias <- st_alias_get()
+```
+
 This vignette shows how **stamp** captures **lineage** (parents →
 children), how to detect **staleness**, and how to **plan & rebuild**
 downstream artifacts in level order.
@@ -78,30 +84,30 @@ st_opts(
 
 ``` r
 
-root <- tempdir()
+root <- tempfile("stamp-lineage-")
 st_init(root)
 ```
 
     ## ✔ stamp initialized
     ##   alias: default
-    ##   root: /tmp/RtmpRbjDfl
-    ##   state: /tmp/RtmpRbjDfl/.stamp
+    ##   root: /tmp/Rtmph3WAoh/stamp-lineage-21ac1cf297a2
+    ##   state: /tmp/Rtmph3WAoh/stamp-lineage-21ac1cf297a2/.stamp
 
 ``` r
 
 # A
-pA <- "A.qs"
+pA <- fs::path(root, "A.qs")
 xA <- data.frame(a = 1:3)
 st_save(xA, pA, code = function(z) z, alias = NULL)
 ```
 
-    ## ✔ Saved [qs2] → /tmp/RtmpRbjDfl/A.qs @ version
-    ## 357dcd243c252306
+    ## ✔ Saved [qs2] → /tmp/Rtmph3WAoh/stamp-lineage-21ac1cf297a2/A.qs @ version
+    ##   e256fa284caa8a59
 
 ``` r
 
 # B depends on A
-pB <- "B.qs"
+pB <- fs::path(root, "B.qs")
 xB <- transform(xA, b = a * 2)
 st_save(
   xB,
@@ -112,13 +118,13 @@ st_save(
 )
 ```
 
-    ## ✔ Saved [qs2] → /tmp/RtmpRbjDfl/B.qs @ version
-    ## 7d869e4bb534be66
+    ## ✔ Saved [qs2] → /tmp/Rtmph3WAoh/stamp-lineage-21ac1cf297a2/B.qs @ version
+    ##   08c6b8a4100be0a0
 
 ``` r
 
 # C depends on B
-pC <- "C.qs"
+pC <- fs::path(root, "C.qs")
 xC <- transform(xB, c = b + 1L)
 st_save(
   xC,
@@ -129,8 +135,8 @@ st_save(
 )
 ```
 
-    ## ✔ Saved [qs2] → /tmp/RtmpRbjDfl/C.qs @ version
-    ## 3f12cff1be5b2b61
+    ## ✔ Saved [qs2] → /tmp/Rtmph3WAoh/stamp-lineage-21ac1cf297a2/C.qs @ version
+    ##   af76c428b0e84e23
 
 Note: after these saves each artifact has a sidecar (in `stmeta/` next
 to the artifact) and snapshots in its own `versions/` directory
@@ -144,10 +150,10 @@ to the artifact) and snapshots in its own `versions/` directory
 st_children(pA, depth = 1, alias = NULL)
 ```
 
-    ##             child_path    child_version
-    ## 1 /tmp/RtmpRbjDfl/B.qs 7d869e4bb534be66
-    ##                                    parent_path   parent_version level
-    ## 1 /home/runner/work/stamp/stamp/vignettes/A.qs 357dcd243c252306     1
+    ##                                        child_path    child_version
+    ## 1 /tmp/Rtmph3WAoh/stamp-lineage-21ac1cf297a2/B.qs 08c6b8a4100be0a0
+    ##                                       parent_path   parent_version level
+    ## 1 /tmp/Rtmph3WAoh/stamp-lineage-21ac1cf297a2/A.qs e256fa284caa8a59     1
 
 ``` r
 
@@ -155,8 +161,12 @@ st_children(pA, depth = 1, alias = NULL)
 st_lineage(pC, depth = Inf, alias = NULL)
 ```
 
-    ## [1] level          child_path     child_version  parent_path    parent_version
-    ## <0 rows> (or 0-length row.names)
+    ##   level                                      child_path    child_version
+    ## 1     1 /tmp/Rtmph3WAoh/stamp-lineage-21ac1cf297a2/C.qs af76c428b0e84e23
+    ## 2     2 /tmp/Rtmph3WAoh/stamp-lineage-21ac1cf297a2/B.qs 08c6b8a4100be0a0
+    ##                                       parent_path   parent_version
+    ## 1 /tmp/Rtmph3WAoh/stamp-lineage-21ac1cf297a2/B.qs 08c6b8a4100be0a0
+    ## 2 /tmp/Rtmph3WAoh/stamp-lineage-21ac1cf297a2/A.qs e256fa284caa8a59
 
 ## Make a change upstream & detect staleness
 
@@ -167,8 +177,8 @@ xA2 <- transform(xA, a = a + 10L)
 st_save(xA2, pA, code = function(z) z, alias = NULL)
 ```
 
-    ## ✔ Saved [qs2] → /tmp/RtmpRbjDfl/A.qs @ version
-    ## e905fe2411d740c0
+    ## ✔ Saved [qs2] → /tmp/Rtmph3WAoh/stamp-lineage-21ac1cf297a2/A.qs @ version
+    ##   88e0cd4e93341b43
 
 ``` r
 
@@ -201,8 +211,10 @@ plan_strict <- st_plan_rebuild(pA, depth = Inf, mode = "strict")
 plan_strict
 ```
 
-    ##   level                 path         reason latest_version_before
-    ## 1     1 /tmp/RtmpRbjDfl/B.qs parent_changed      7d869e4bb534be66
+    ##   level                                            path         reason
+    ## 1     1 /tmp/Rtmph3WAoh/stamp-lineage-21ac1cf297a2/B.qs parent_changed
+    ##   latest_version_before
+    ## 1      08c6b8a4100be0a0
 
 ``` r
 
@@ -211,22 +223,18 @@ plan <- st_plan_rebuild(pA, depth = Inf, mode = "propagate")
 plan
 ```
 
-    ##   level                 path           reason latest_version_before
-    ## 1     1 /tmp/RtmpRbjDfl/B.qs upstream_changed      7d869e4bb534be66
+    ##   level                                            path           reason
+    ## 1     1 /tmp/Rtmph3WAoh/stamp-lineage-21ac1cf297a2/B.qs upstream_changed
+    ## 2     2 /tmp/Rtmph3WAoh/stamp-lineage-21ac1cf297a2/C.qs upstream_changed
+    ##   latest_version_before
+    ## 1      08c6b8a4100be0a0
+    ## 2      af76c428b0e84e23
 
 ## Register builders and rebuild in level order
 
 Builders are tiny functions that **produce** an artifact from its
 parents. They receive `(path, parents)` and return a list with at least
 `x = <object>`.
-
-``` r
-
-# Clear any previous registry
-st_clear_builders()
-```
-
-    ## ✔ Cleared all registered builders
 
 ``` r
 
@@ -242,7 +250,8 @@ st_register_builder(pB, function(path, parents) {
 })
 ```
 
-    ## ✔ Registered builder for B.qs (default)
+    ## ✔ Registered builder for /tmp/Rtmph3WAoh/stamp-lineage-21ac1cf297a2/B.qs
+    ##   (default)
 
 ``` r
 
@@ -257,7 +266,8 @@ st_register_builder(pC, function(path, parents) {
 })
 ```
 
-    ## ✔ Registered builder for C.qs (default)
+    ## ✔ Registered builder for /tmp/Rtmph3WAoh/stamp-lineage-21ac1cf297a2/C.qs
+    ##   (default)
 
 ``` r
 
@@ -266,10 +276,13 @@ st_rebuild(plan, dry_run = TRUE)
 ```
 
     ## ✔ Rebuild level 1: 1 artifact
-    ##   • /tmp/RtmpRbjDfl/B.qs (upstream_changed)
+    ##   • /tmp/Rtmph3WAoh/stamp-lineage-21ac1cf297a2/B.qs (upstream_changed)
+    ##   DRY RUN
+    ## ✔ Rebuild level 2: 1 artifact
+    ##   • /tmp/Rtmph3WAoh/stamp-lineage-21ac1cf297a2/C.qs (upstream_changed)
     ##   DRY RUN
     ## ✔ Rebuild summary
-    ##   dry_run 1
+    ##   dry_run 2
 
 ``` r
 
@@ -278,23 +291,33 @@ res <- st_rebuild(plan, dry_run = FALSE)
 ```
 
     ## ✔ Rebuild level 1: 1 artifact
-    ##   • /tmp/RtmpRbjDfl/B.qs (upstream_changed)
-
-    ## Warning: FAILED: No builder registered for path: /tmp/RtmpRbjDfl/B.qs and no rebuild_fun
-    ## provided.
-
+    ##   • /tmp/Rtmph3WAoh/stamp-lineage-21ac1cf297a2/B.qs (upstream_changed)
+    ## ✔ Loaded ← /tmp/Rtmph3WAoh/stamp-lineage-21ac1cf297a2/A.qs @ 88e0cd4e93341b43
+    ##   [qs2]
+    ## ✔ Saved [qs2] → /tmp/Rtmph3WAoh/stamp-lineage-21ac1cf297a2/B.qs @ version
+    ##   e805f3538f1d06aa
+    ## OK @ version e805f3538f1d06aa
+    ## ✔ Rebuild level 2: 1 artifact
+    ##   • /tmp/Rtmph3WAoh/stamp-lineage-21ac1cf297a2/C.qs (upstream_changed)
+    ## ✔ Loaded ← /tmp/Rtmph3WAoh/stamp-lineage-21ac1cf297a2/B.qs @ e805f3538f1d06aa
+    ##   [qs2]
+    ## ✔ Saved [qs2] → /tmp/Rtmph3WAoh/stamp-lineage-21ac1cf297a2/C.qs @ version
+    ##   ee8cb3121b104a79
+    ## OK @ version ee8cb3121b104a79
     ## ✔ Rebuild summary
-    ##   failed 1
+    ##   built 2
 
 ``` r
 
 res
 ```
 
-    ##   level                 path           reason status version_id
-    ## 1     1 /tmp/RtmpRbjDfl/B.qs upstream_changed failed       <NA>
-    ##                                                                                 msg
-    ## 1 No builder registered for path: /tmp/RtmpRbjDfl/B.qs and no rebuild_fun provided.
+    ##   level                                            path           reason status
+    ## 1     1 /tmp/Rtmph3WAoh/stamp-lineage-21ac1cf297a2/B.qs upstream_changed  built
+    ## 2     2 /tmp/Rtmph3WAoh/stamp-lineage-21ac1cf297a2/C.qs upstream_changed  built
+    ##         version_id msg
+    ## 1 e805f3538f1d06aa    
+    ## 2 ee8cb3121b104a79
 
 After rebuilding B, **C** becomes strictly stale if **B** changes again
 later. You can re-plan from B to keep propagating:
@@ -304,7 +327,7 @@ later. You can re-plan from B to keep propagating:
 st_is_stale(pB)
 ```
 
-    ## [1] TRUE
+    ## [1] FALSE
 
 ``` r
 
@@ -318,8 +341,10 @@ st_is_stale(pC)
 st_plan_rebuild(pB, depth = Inf, mode = "propagate")
 ```
 
-    ##   level                 path           reason latest_version_before
-    ## 1     1 /tmp/RtmpRbjDfl/C.qs upstream_changed      3f12cff1be5b2b61
+    ##   level                                            path           reason
+    ## 1     1 /tmp/Rtmph3WAoh/stamp-lineage-21ac1cf297a2/C.qs upstream_changed
+    ##   latest_version_before
+    ## 1      ee8cb3121b104a79
 
 ## Inspect snapshots on disk
 
@@ -343,32 +368,32 @@ st_info(pC, alias = NULL)
 
     ## $sidecar
     ## $sidecar$path
-    ## [1] "/tmp/RtmpRbjDfl/C.qs"
+    ## [1] "/tmp/Rtmph3WAoh/stamp-lineage-21ac1cf297a2/C.qs"
     ## 
     ## $sidecar$format
     ## [1] "qs2"
     ## 
     ## $sidecar$created_at
-    ## [1] "2026-05-27T07:43:10.337762Z"
+    ## [1] "2026-12-08T17:26:57.393061Z"
     ## 
     ## $sidecar$size_bytes
-    ## [1] 270
+    ## [1] 233
     ## 
     ## $sidecar$content_hash
-    ## [1] "21064f19f20ad042"
+    ## [1] "650880ed8fce088d"
     ## 
     ## $sidecar$code_hash
     ## [1] "488e8fa49c740261"
     ## 
     ## $sidecar$file_hash
-    ## [1] "44efc1820f4e6b5f"
+    ## [1] "f40f3549dd724726"
     ## 
     ## $sidecar$code_label
-    ## NULL
+    ## [1] "C <- B + 1"
     ## 
     ## $sidecar$parents
-    ##   path       version_id
-    ## 1 B.qs 7d869e4bb534be66
+    ##                                              path       version_id
+    ## 1 /tmp/Rtmph3WAoh/stamp-lineage-21ac1cf297a2/B.qs e805f3538f1d06aa
     ## 
     ## $sidecar$attrs
     ## list()
@@ -376,22 +401,22 @@ st_info(pC, alias = NULL)
     ## 
     ## $catalog
     ## $catalog$latest_version_id
-    ## [1] "3f12cff1be5b2b61"
+    ## [1] "ee8cb3121b104a79"
     ## 
     ## $catalog$n_versions
-    ## [1] 1
+    ## [1] 2
     ## 
     ## 
     ## $snapshot_dir
-    ## /tmp/RtmpRbjDfl/C.qs/versions/3f12cff1be5b2b61
+    ## /tmp/Rtmph3WAoh/stamp-lineage-21ac1cf297a2/C.qs/versions/ee8cb3121b104a79
     ## 
     ## $parents
     ## $parents[[1]]
     ## $parents[[1]]$path
-    ## [1] "B.qs"
+    ## [1] "/tmp/Rtmph3WAoh/stamp-lineage-21ac1cf297a2/B.qs"
     ## 
     ## $parents[[1]]$version_id
-    ## [1] "7d869e4bb534be66"
+    ## [1] "e805f3538f1d06aa"
 
 ### Takeaways
 

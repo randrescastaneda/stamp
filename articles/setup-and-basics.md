@@ -4,14 +4,22 @@
 
 # ---- setup, include=FALSE ----------------------------------------------------
 
-if (requireNamespace("pkgload", quietly = TRUE)) {
-  pkgload::load_all(".")
+# Use development build when interactive *and* explicitly enabled via env var.
+dev_mode <- (Sys.getenv("DEV_VIGNETTES", "false") == "true")
+
+if (dev_mode && requireNamespace("pkgload", quietly = TRUE)) {
+  pkgload::load_all(
+    export_all = FALSE,
+    helpers = FALSE,
+    attach_testthat = FALSE
+  )
 } else {
+  # fall back to the installed package (the path CRAN, CI, and pkgdown take)
   library(stamp)
 }
+old_opts <- st_opts_get()
+old_alias <- st_alias_get()
 ```
-
-    ## ℹ Loading stamp
 
 Let’s initialize a lightweight project and walk through the most common
 workflows: formats, saving/loading, sidecars, versions/lineage,
@@ -30,15 +38,15 @@ histories are stored directly in your project structure**, not inside
 ``` r
 
 # Use a private temp dir so the vignette is reproducible locally
-tdir <- fs::path_temp("stamp-vignette")
+tdir <- tempfile("stamp-vignette-")
 fs::dir_create(tdir)
 st_init(tdir)
 ```
 
     ## ✔ stamp initialized
     ##   alias: default
-    ##   root: /tmp/RtmppjBFoq/stamp-vignette
-    ##   state: /tmp/RtmppjBFoq/stamp-vignette/.stamp
+    ##   root: /tmp/Rtmp8yD5JQ/stamp-vignette-21e54cea5514
+    ##   state: /tmp/Rtmp8yD5JQ/stamp-vignette-21e54cea5514/.stamp
 
 ``` r
 
@@ -47,7 +55,7 @@ fs::path(tdir, ".stamp") |>
   fs::dir_tree(recurse = TRUE, all = TRUE)
 ```
 
-    ## /tmp/RtmppjBFoq/stamp-vignette/.stamp
+    ## /tmp/Rtmp8yD5JQ/stamp-vignette-21e54cea5514/.stamp
     ## ├── logs
     ## └── temp
 
@@ -117,6 +125,9 @@ st_opts(.get = TRUE)
     ## $timezone
     ## [1] "UTC"
     ## 
+    ## $reference_copy_on_save
+    ## [1] FALSE
+    ## 
     ## $require_pk_on_load
     ## [1] FALSE
     ## 
@@ -146,22 +157,17 @@ trails).
 
 ## 3. Paths and format registry
 
-[`st_path()`](https://randrescastaneda.github.io/stamp/reference/st_path.md)
-wraps a path string and optionally carries an explicit `format` hint.
-Format inference also maps known extensions (via an internal registry).
+Format inference maps known extensions through an internal registry, so
+a path ending in `.fst` is written with the `fst` handler. Pass
+`format =` to
+[`st_save()`](https://randrescastaneda.github.io/stamp/reference/st_save.md)
+or
+[`st_load()`](https://randrescastaneda.github.io/stamp/reference/st_load.md)
+whenever the extension does not imply the format you want.
 
 ``` r
 
-p1 <- st_path("data/iris.qs2")
-p2 <- st_path("data/mtcars.fst", format = "fst")
-p1
-```
-
-    ## <st_path> data/iris.qs2 [format=qs2]
-
-``` r
-
-st_formats()  # built-in handlers: qs2, rds, csv, fst, json
+st_formats()  # built-in handlers: csv, fst, json, parquet, qs2, rds
 ```
 
     ## [1] "csv"     "fst"     "json"    "parquet" "qs2"     "rds"
@@ -196,15 +202,16 @@ x <- data.frame(a = 1:3, b = letters[1:3])
 res <- st_save(x, "stamp-output/example.qs2", metadata = list(description = "toy"), alias = NULL)
 ```
 
-    ## ✔ Saved [qs2] → /tmp/RtmppjBFoq/stamp-vignette/stamp-output/example.qs2 @
-    ##   version ab72e3ac76b9dc2a
+    ## ✔ Saved [qs2] →
+    ##   /tmp/Rtmp8yD5JQ/stamp-vignette-21e54cea5514/stamp-output/example.qs2 @
+    ##   version eb57009c42c4066d
 
 ``` r
 
 res$path
 ```
 
-    ## [1] "/tmp/RtmppjBFoq/stamp-vignette/stamp-output/example.qs2"
+    ## [1] "/tmp/Rtmp8yD5JQ/stamp-vignette-21e54cea5514/stamp-output/example.qs2"
 
 ``` r
 
@@ -213,7 +220,7 @@ artifact_dir <- fs::path_dir(res$path)
 fs::dir_tree(artifact_dir, recurse = 1)
 ```
 
-    ## /tmp/RtmppjBFoq/stamp-vignette/stamp-output
+    ## /tmp/Rtmp8yD5JQ/stamp-vignette-21e54cea5514/stamp-output
     ## └── example.qs2
     ##     ├── example.qs2
     ##     ├── example.qs2.lock
@@ -227,11 +234,11 @@ y <- st_load("stamp-output/example.qs2", alias = NULL)
 ```
 
     ## Warning: No primary key recorded for
-    ## /tmp/RtmppjBFoq/stamp-vignette/stamp-output/example.qs2.
+    ## /tmp/Rtmp8yD5JQ/stamp-vignette-21e54cea5514/stamp-output/example.qs2.
     ## ℹ You can add one with `st_add_pk()`.
 
     ## ✔ Loaded [qs2] ←
-    ## /tmp/RtmppjBFoq/stamp-vignette/stamp-output/example.qs2
+    ##   /tmp/Rtmp8yD5JQ/stamp-vignette-21e54cea5514/stamp-output/example.qs2
 
 ``` r
 
@@ -243,8 +250,8 @@ identical(x, y)
 [`st_save()`](https://randrescastaneda.github.io/stamp/reference/st_save.md)
 accepts additional arguments useful for provenance:
 
-- `code`: a function/expression whose hash is recorded (via
-  `st_hash_code`).
+- `code`: a function/expression whose hash is recorded by
+  [`st_save()`](https://randrescastaneda.github.io/stamp/reference/st_save.md).
 - `parents`: optional list of parent descriptors (list(list(path=…,
   version_id=…), …)) to record provenance.
 - `code_label`: a short human label for the producing code.
@@ -275,8 +282,8 @@ v1 <- data.frame(x = 1:3, y = c("a", "b", "c"))
 st_save(v1, v_path, code_label = "initial", alias = NULL)
 ```
 
-    ## ✔ Saved [qs2] → /tmp/RtmppjBFoq/stamp-vignette/versioned.qs2 @ version
-    ##   08d8025c62ee125f
+    ## ✔ Saved [qs2] → /tmp/Rtmp8yD5JQ/stamp-vignette-21e54cea5514/versioned.qs2 @
+    ##   version ebf48eb28f5526e1
 
 ``` r
 
@@ -287,8 +294,8 @@ v2 <- data.frame(x = 1:5, y = c("a", "b", "c", "d", "e"))
 st_save(v2, v_path, code_label = "added rows", alias = NULL)
 ```
 
-    ## ✔ Saved [qs2] → /tmp/RtmppjBFoq/stamp-vignette/versioned.qs2 @ version
-    ##   026d21cf64855c85
+    ## ✔ Saved [qs2] → /tmp/Rtmp8yD5JQ/stamp-vignette-21e54cea5514/versioned.qs2 @
+    ##   version f5e10780533c2da1
 
 ``` r
 
@@ -299,8 +306,8 @@ v3 <- data.frame(x = 1:5, y = c("a", "b", "c", "d", "e"), z = 10:14)
 st_save(v3, v_path, code_label = "added column z", alias = NULL)
 ```
 
-    ## ✔ Saved [qs2] → /tmp/RtmppjBFoq/stamp-vignette/versioned.qs2 @ version
-    ##   b0ef994047ae5fde
+    ## ✔ Saved [qs2] → /tmp/Rtmp8yD5JQ/stamp-vignette-21e54cea5514/versioned.qs2 @
+    ##   version 87fea05d44daccd2
 
 ``` r
 
@@ -333,19 +340,20 @@ if (nrow(versions) == 0) {
 
     ##          version_id                  created_at size_bytes
     ##              <char>                      <char>      <num>
-    ## 1: b0ef994047ae5fde 2026-05-27T07:43:32.553933Z        286
-    ## 2: 026d21cf64855c85 2026-05-27T07:43:31.385078Z        263
-    ## 3: 08d8025c62ee125f 2026-05-27T07:43:30.161299Z        256
+    ## 1: 87fea05d44daccd2 2026-12-08T17:27:02.287626Z        287
+    ## 2: f5e10780533c2da1 2026-12-08T17:27:01.146250Z        262
+    ## 3: ebf48eb28f5526e1 2026-12-08T17:27:00.007432Z        261
 
-    ## Warning: No primary key recorded for /tmp/RtmppjBFoq/stamp-vignette/versioned.qs2.
+    ## Warning: No primary key recorded for
+    ## /tmp/Rtmp8yD5JQ/stamp-vignette-21e54cea5514/versioned.qs2.
     ## ℹ You can add one with `st_add_pk()`.
 
     ## ✔ Loaded [qs2] ←
-    ## /tmp/RtmppjBFoq/stamp-vignette/versioned.qs2
+    ## /tmp/Rtmp8yD5JQ/stamp-vignette-21e54cea5514/versioned.qs2
 
     ## Current: 5 rows, 3 columns
 
-    ## ✔ Loaded ← versioned.qs2 @ 026d21cf64855c85
+    ## ✔ Loaded ← versioned.qs2 @ f5e10780533c2da1
     ## [qs2]
 
     ## Previous (v-1): 5 rows, 2 columns
@@ -371,7 +379,7 @@ if (nrow(versions) == 0) {
   }
 ```
 
-    ## ✔ Loaded ← versioned.qs2 @ 08d8025c62ee125f
+    ## ✔ Loaded ← versioned.qs2 @ ebf48eb28f5526e1
     ## [qs2]
 
 ``` r
@@ -396,7 +404,7 @@ if (nrow(versions) == 0) {
   )
 ```
 
-    ## ✔ Loaded ← versioned.qs2 @ 08d8025c62ee125f
+    ## ✔ Loaded ← versioned.qs2 @ ebf48eb28f5526e1
     ## [qs2]
 
 ``` r
@@ -463,11 +471,11 @@ str(sc)
 ```
 
     ## List of 11
-    ##  $ path        : chr "/tmp/RtmppjBFoq/stamp-vignette/stamp-output/example.qs2"
+    ##  $ path        : chr "/tmp/Rtmp8yD5JQ/stamp-vignette-21e54cea5514/stamp-output/example.qs2"
     ##  $ format      : chr "qs2"
-    ##  $ created_at  : chr "2026-05-27T07:43:29.858556Z"
+    ##  $ created_at  : chr "2026-12-08T17:26:59.851095Z"
     ##  $ size_bytes  : int 256
-    ##  $ content_hash: chr "b2b061205873d828"
+    ##  $ content_hash: chr "a749ce9b38f6ce43"
     ##  $ code_hash   : NULL
     ##  $ file_hash   : NULL
     ##  $ code_label  : NULL
@@ -510,8 +518,8 @@ in_path <- "upstream.qs"
 st_save(data.frame(id=1:3), in_path, alias = NULL)
 ```
 
-    ## ✔ Saved [qs2] → /tmp/RtmppjBFoq/stamp-vignette/upstream.qs @ version
-    ##   888b1a969e6ade28
+    ## ✔ Saved [qs2] → /tmp/Rtmp8yD5JQ/stamp-vignette-21e54cea5514/upstream.qs @
+    ##   version f1bccd114176aa8d
 
 ``` r
 
@@ -523,8 +531,8 @@ parents <- list(list(path = in_path, version_id = in_vid))
 st_save(data.frame(id=1:3, v=10), out_path, parents = parents, code_label = "multiply", alias = NULL)
 ```
 
-    ## ✔ Saved [qs2] → /tmp/RtmppjBFoq/stamp-vignette/derived.qs @ version
-    ##   97403ec26252f559
+    ## ✔ Saved [qs2] → /tmp/Rtmp8yD5JQ/stamp-vignette-21e54cea5514/derived.qs @
+    ##   version 48dfdacecc95e9e2
 
 ``` r
 
@@ -532,19 +540,19 @@ st_info(out_path, alias = NULL)$sidecar
 ```
 
     ## $path
-    ## [1] "/tmp/RtmppjBFoq/stamp-vignette/derived.qs"
+    ## [1] "/tmp/Rtmp8yD5JQ/stamp-vignette-21e54cea5514/derived.qs"
     ## 
     ## $format
     ## [1] "qs2"
     ## 
     ## $created_at
-    ## [1] "2026-05-27T07:43:33.033990Z"
+    ## [1] "2026-12-08T17:27:02.576475Z"
     ## 
     ## $size_bytes
-    ## [1] 254
+    ## [1] 255
     ## 
     ## $content_hash
-    ## [1] "196c024b0f2a1952"
+    ## [1] "44a2ea5b10fbc015"
     ## 
     ## $code_hash
     ## NULL
@@ -557,7 +565,7 @@ st_info(out_path, alias = NULL)$sidecar
     ## 
     ## $parents
     ##          path       version_id
-    ## 1 upstream.qs 888b1a969e6ade28
+    ## 1 upstream.qs f1bccd114176aa8d
     ## 
     ## $attrs
     ## list()
@@ -567,8 +575,10 @@ st_info(out_path, alias = NULL)$sidecar
 st_lineage(out_path, depth = 1, alias = NULL)
 ```
 
-    ## [1] level          child_path     child_version  parent_path    parent_version
-    ## <0 rows> (or 0-length row.names)
+    ##   level                                             child_path    child_version
+    ## 1     1 /tmp/Rtmp8yD5JQ/stamp-vignette-21e54cea5514/derived.qs 48dfdacecc95e9e2
+    ##                                           parent_path   parent_version
+    ## 1 /home/runner/work/stamp/stamp/vignettes/upstream.qs f1bccd114176aa8d
 
 Notes on behavior - The sidecar always contains `parents` for quick
 inspection. However, in the default `versioning = "content"` mode a new
@@ -602,10 +612,11 @@ st_add_pk(out_path, keys = c("id"))
     ## ✔ stamp options updated
     ##   require_pk_on_load = "FALSE"
 
-    ## Warning: No primary key recorded for /tmp/RtmppjBFoq/stamp-vignette/derived.qs.
+    ## Warning: No primary key recorded for
+    ## /tmp/Rtmp8yD5JQ/stamp-vignette-21e54cea5514/derived.qs.
     ## ℹ You can add one with `st_add_pk()`.
 
-    ## ✔ Loaded [qs2] ← /tmp/RtmppjBFoq/stamp-vignette/derived.qs
+    ## ✔ Loaded [qs2] ← /tmp/Rtmp8yD5JQ/stamp-vignette-21e54cea5514/derived.qs
     ## ✔ Recorded primary key for derived.qs --> id
     ## ✔ stamp options updated
     ##   require_pk_on_load = "FALSE"
@@ -624,7 +635,7 @@ df <- st_load(out_path, alias = NULL)
 ```
 
     ## ✔ Loaded [qs2] ←
-    ## /tmp/RtmppjBFoq/stamp-vignette/derived.qs
+    ## /tmp/Rtmp8yD5JQ/stamp-vignette-21e54cea5514/derived.qs
 
 ``` r
 
@@ -655,9 +666,9 @@ st_prune_versions(path = out_path, policy = list(n = 5, days = 30), dry_run = FA
 
 - Prefer `qs2` for artifact storage for speed/space, use JSON sidecars
   for readability during development.
-- Use
-  [`st_path()`](https://randrescastaneda.github.io/stamp/reference/st_path.md)
-  when you want explicit format hints in code.
+- Pass `format =` to
+  [`st_save()`](https://randrescastaneda.github.io/stamp/reference/st_save.md)/[`st_load()`](https://randrescastaneda.github.io/stamp/reference/st_load.md)
+  when the file extension does not imply the format you want.
 - Use
   [`st_info()`](https://randrescastaneda.github.io/stamp/reference/st_info.md)
   and

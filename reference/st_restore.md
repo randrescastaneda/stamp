@@ -19,10 +19,10 @@ st_restore(file, version = "oldest", verbose = TRUE, alias = NULL, ...)
 
   Character path to the artifact to restore. Can be:
 
-  - Bare filename (e.g., "data.qs2") - stored in /data.qs2/
+  - Bare filename (e.g., "data.qs2") - stored in `<root>/data.qs2/`
 
   - Relative path with subdirs (e.g., "results/model.rds") - stored in
-    /results/model.rds/
+    `<root>/results/model.rds/`
 
   - Absolute path under project root - converted to relative for
     versioning
@@ -33,12 +33,15 @@ st_restore(file, version = "oldest", verbose = TRUE, alias = NULL, ...)
 
   - A specific version_id string
 
-  - "latest" - most recent version
+  - "latest" - latest committed snapshot, equivalent to 0
 
-  - "oldest" - first saved version
+  - "oldest" - oldest retained snapshot (the default)
 
-  - Integer offset from latest (1 = previous, 2 = two versions back,
-    etc.)
+  - Non-positive integer offset (0 = latest, -1 = previous, -2 = two
+    retained versions back, etc.)
+
+  - Deprecated positive position (1 = latest, 2 = previous, etc.). These
+    retain their old meaning with a deprecation warning.
 
 - verbose:
 
@@ -68,7 +71,17 @@ The function:
 
 This allows you to revert changes by restoring to any previous version.
 The restoration itself becomes a new version in the history, so you can
-always go forward again if needed.
+always go forward again if needed. A failed save is reported as a
+restore error rather than a successful restore.
+
+Numeric offsets count through retained history in the order returned by
+[`st_versions()`](https://randrescastaneda.github.io/stamp/reference/st_versions.md).
+Zero selects the latest committed snapshot, which may differ from an
+edited or uncommitted live file. Positive positions are deprecated and
+will be removed in a future release. Replace a positive position `p`
+with `1 - p` to select the same snapshot. Deprecation warnings are not
+suppressed by `verbose = FALSE`. The default remains
+`version = "oldest"`.
 
 ## See also
 
@@ -79,20 +92,24 @@ always go forward again if needed.
 ## Examples
 
 ``` r
-if (FALSE) { # \dontrun{
-# Initialize and create some versions
-st_init()
-df1 <- data.frame(x = 1:5)
-st_save(df1, "data.qs2")
-
-df2 <- data.frame(x = 6:10)
-st_save(df2, "data.qs2")
-
-# Restore to previous version
-st_restore("data.qs2", version = "oldest")
-
-# Or restore to a specific version ID
-versions <- st_versions("data.qs2")
-st_restore("data.qs2", version = versions$version_id[1])
-} # }
+local({
+  root <- tempfile("stamp-restore-")
+  old_opts <- st_opts_get()
+  old_alias <- st_alias_get()
+  on.exit({
+    suppressMessages(do.call(st_opts, old_opts))
+    if (!is.null(old_alias)) {
+      st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
+    }
+    unlink(root, recursive = TRUE)
+  }, add = TRUE)
+  st_opts_reset()
+  st_init(root, verbose = FALSE)
+  st_save(1:3, "values.rds", verbose = FALSE)
+  st_save(4:6, "values.rds", verbose = FALSE)
+  restored <- st_restore("values.rds", version = -1, verbose = FALSE)
+  restored
+  st_load("values.rds", verbose = FALSE)
+})
+#> [1] 1 2 3
 ```

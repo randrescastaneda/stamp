@@ -10,27 +10,15 @@
   : Convenience getter (optional sugar)
 - [`st_opts_reset()`](https://randrescastaneda.github.io/stamp/reference/st_opts_reset.md)
   : Reset all options to package defaults
-- [`st_path()`](https://randrescastaneda.github.io/stamp/reference/st_path.md)
-  : Declare a path (with optional format & partition hint)
-- [`st_part_path()`](https://randrescastaneda.github.io/stamp/reference/st_part_path.md)
-  : Build a concrete partition path under a base directory
-- [`st_list_parts()`](https://randrescastaneda.github.io/stamp/reference/st_list_parts.md)
-  : List available partitions under a base directory
 - [`st_formats()`](https://randrescastaneda.github.io/stamp/reference/st_formats.md)
   : Inspect available formats
 - [`st_register_format()`](https://randrescastaneda.github.io/stamp/reference/st_register_format.md)
   : Register or override a format handler
 - [`st_save()`](https://randrescastaneda.github.io/stamp/reference/st_save.md)
   : Save an R object to disk with metadata & versioning (atomic move)
-- [`st_save_part()`](https://randrescastaneda.github.io/stamp/reference/st_save_part.md)
-  : Save a single partition (uses st_save under the hood)
-- [`st_write_parts()`](https://randrescastaneda.github.io/stamp/reference/st_write_parts.md)
-  : Auto-partition and save a dataset (Hive-style)
 - [`st_load()`](https://randrescastaneda.github.io/stamp/reference/st_load.md)
   : Load an object from disk (format auto-detected; optional integrity
   checks)
-- [`st_load_parts()`](https://randrescastaneda.github.io/stamp/reference/st_load_parts.md)
-  : Load and row-bind partitioned data
 - [`st_load_version()`](https://randrescastaneda.github.io/stamp/reference/st_load_version.md)
   : Load a specific version of an artifact
 - [`st_restore()`](https://randrescastaneda.github.io/stamp/reference/st_restore.md)
@@ -49,9 +37,13 @@
 - [`st_prune_versions()`](https://randrescastaneda.github.io/stamp/reference/st_prune_versions.md)
   : Prune stored versions according to a retention policy
 - [`st_rebuild()`](https://randrescastaneda.github.io/stamp/reference/st_rebuild.md)
-  : Rebuild artifacts from a plan (level order)
+  : Rebuild planned artifacts in dependency order
 - [`st_plan_rebuild()`](https://randrescastaneda.github.io/stamp/reference/st_plan_rebuild.md)
   : Plan a rebuild of descendants when parents changed
+- [`st_execution_info()`](https://randrescastaneda.github.io/stamp/reference/st_execution_info.md)
+  : Inspect durable execution proof without loading artifact data
+- [`st_record_outcome()`](https://randrescastaneda.github.io/stamp/reference/st_record_outcome.md)
+  : Record externally classified failed or blocked execution facts
 
 ## Lineage & Builders
 
@@ -69,7 +61,7 @@
 ## Metadata & PKs
 
 - [`st_read_sidecar()`](https://randrescastaneda.github.io/stamp/reference/st_read_sidecar.md)
-  : Read sidecar metadata (internal)
+  : Read current or exact historical sidecar metadata
 - [`st_inspect_pk()`](https://randrescastaneda.github.io/stamp/reference/st_inspect_pk.md)
   : Inspect primary-key of an artifact from its sidecar
 - [`st_add_pk()`](https://randrescastaneda.github.io/stamp/reference/st_add_pk.md)
@@ -91,7 +83,7 @@
   : Decide if a save should proceed given current st_opts() Uses
   versioning policy and code-change rule.
 - [`st_is_stale()`](https://randrescastaneda.github.io/stamp/reference/st_is_stale.md)
-  : Is a child artifact stale because its parents advanced?
+  : Inspect parent staleness or requested artifact currentness
 - [`st_info()`](https://randrescastaneda.github.io/stamp/reference/st_info.md)
   : Inspect an artifact's current status (sidecar + catalog + snapshot
   location)

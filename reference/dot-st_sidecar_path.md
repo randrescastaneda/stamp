@@ -1,7 +1,7 @@
 # Sidecar metadata path helper (internal)
 
 Build the path to a sidecar metadata file for a given relative path. New
-structure: \<data_folder\>/\<rel_path\>/stmeta/.stmeta.
+structure: `<data_folder>/<rel_path>/stmeta/<filename>.stmeta.<ext>`
 
 ## Usage
 

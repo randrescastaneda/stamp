@@ -1,11 +1,15 @@
-# Declare a path (with optional format & partition hint)
+# Declare a path (with optional format)
 
-Declare a path (with optional format & partition hint)
+Not currently consumed by
+[`st_save()`](https://randrescastaneda.github.io/stamp/reference/st_save.md)
+or
+[`st_load()`](https://randrescastaneda.github.io/stamp/reference/st_load.md);
+kept internal until it is wired through every path-taking function.
 
 ## Usage
 
 ``` r
-st_path(path, format = NULL, partition_key = NULL)
+st_path(path, format = NULL)
 ```
 
 ## Arguments
@@ -17,10 +21,6 @@ st_path(path, format = NULL, partition_key = NULL)
 - format:
 
   optional explicit format ("qs2","rds","csv","fst","json")
-
-- partition_key:
-
-  optional partition key (not used in M2)
 
 ## Value
 

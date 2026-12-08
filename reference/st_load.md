@@ -13,7 +13,7 @@ st_load(file, format = NULL, version = NULL, verbose = TRUE, alias = NULL, ...)
 
 - file:
 
-  path or st_path. Can be:
+  path. Can be:
 
   - A bare filename (e.g., `"data.qs2"`) → loaded from
     `<alias_root>/data.qs2/data.qs2`
@@ -56,15 +56,23 @@ the loaded object
 
 ## Details
 
+Native RDS/QS2 loads restore only an original data.table key recorded in
+the selected sidecar. The descriptor must have valid columns and agree
+with the existing row order; invalid metadata aborts rather than sorting
+the result. An absent legacy descriptor does not imply or create a key.
+This does not promise key fidelity for projected/combined partitions or
+arbitrary classes.
+
 The `version` argument allows you to load specific versions:
 
-- `NULL` (default): loads the most recent version available.
+- `NULL` (default): loads the current live artifact.
 
-- Negative integer (e.g., `-1`) or zero (`0`): loads that number of
-  versions before the most recent version. So, if `0`, it loads the
-  current version, which is equivalent to `NULL`. If `-1`, it will load
-  the version right before the current one, `-2` loads two versions
-  before, and so on.
+- Zero (`0`): loads the latest committed snapshot, which can differ from
+  an edited or uncommitted live file.
+
+- Negative integer: loads that many retained snapshots before the
+  latest; `-1` is previous, `-2` is two retained versions back, and so
+  on.
 
 - Positive numbers: Error.
 
@@ -78,19 +86,24 @@ The `version` argument allows you to load specific versions:
 ## Examples
 
 ``` r
-if (FALSE) { # \dontrun{
-# Basic usage: load latest version
-data <- st_load("data/mydata.rds")
-
-# Load previous version
-old_data <- st_load("data/mydata.rds", version = -1)
-
-# Load specific version by ID
-vid <- st_versions("data/mydata.rds")$version_id[3]
-specific <- st_load("data/mydata.rds", version = vid)
-
-# Interactive menu (in interactive sessions only)
-# Interactive selection is not supported in non-interactive contexts.
-# Pass explicit version id or a negative integer.
-} # }
+local({
+  root <- tempfile("stamp-load-")
+  old_opts <- st_opts_get()
+  old_alias <- st_alias_get()
+  on.exit({
+    suppressMessages(do.call(st_opts, old_opts))
+    if (!is.null(old_alias)) {
+      st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
+    }
+    unlink(root, recursive = TRUE)
+  }, add = TRUE)
+  st_opts_reset()
+  st_init(root, verbose = FALSE)
+  first <- st_save(1:3, "values.rds", verbose = FALSE)
+  st_save(4:6, "values.rds", verbose = FALSE)
+  st_load("values.rds", verbose = FALSE)
+  st_load("values.rds", version = -1, verbose = FALSE)
+  st_load("values.rds", version = first$version_id, verbose = FALSE)
+})
+#> [1] 1 2 3
 ```

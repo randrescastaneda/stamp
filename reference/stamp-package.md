@@ -1,8 +1,10 @@
-# stamp: Reproducible Artifact Store with Sidecars, Versions, and Partitions
+# stamp: Reproducible Artifact Store with Sidecars and Version History
 
-Stamp saves R objects with sidecar metadata (hashes, provenance, PKs),
-keeps version history, prunes old versions, and supports Hive-style
-partitions.
+Stores 'R' objects with sidecar metadata, including hashes, provenance,
+and primary keys. Keeps an immutable version history and removes older
+versions according to retention policies. Tracks changes and
+dependencies so that analytical outputs remain traceable and
+reproducible across sessions.
 
 ## See also
 
@@ -17,9 +19,12 @@ Useful links:
 ## Author
 
 **Maintainer**: R.Andres Castaneda <acastanedaa@worldbank.org>
-([ORCID](https://orcid.org/0000-0003-1154-1374))
+([ORCID](https://orcid.org/0000-0003-1154-1374)) \[copyright holder\]
 
 Authors:
 
+- R.Andres Castaneda <acastanedaa@worldbank.org>
+  ([ORCID](https://orcid.org/0000-0003-1154-1374)) \[copyright holder\]
+
 - Diana C. Garcia Rojas <dgarciarojas@worldbank.org>
-  ([ORCID](https://orcid.org/0000-0001-9423-3865))
+  ([ORCID](https://orcid.org/0000-0001-9423-3865)) \[copyright holder\]

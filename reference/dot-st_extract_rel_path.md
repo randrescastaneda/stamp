@@ -25,5 +25,5 @@ Character relative path from root, or NULL if path not under root
 
 ## Details
 
-Structure: /\<rel_path\>/ or /\<rel_path\>/stmeta/... or
-/\<rel_path\>/versions/...
+Structure: `<root>/<rel_path>/<filename>` or
+`<root>/<rel_path>/stmeta/...` or `<root>/<rel_path>/versions/...`

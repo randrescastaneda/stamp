@@ -16,8 +16,9 @@ Resolve version specification to a concrete version_id (internal)
 
 - version:
 
-  NULL (latest), integer (relative), character (specific version ID), or
-  "select"/"pick"/"choose" to show interactive menu
+  NULL (latest), 0 (latest), negative integer (versions back), character
+  (specific version ID), or "select"/"pick"/"choose" to show interactive
+  menu
 
 ## Value
 

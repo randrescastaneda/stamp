@@ -15,6 +15,8 @@ if (dev_mode && requireNamespace("pkgload", quietly = TRUE)) {
   # fall back to the installed package (the path CRAN, CI, and pkgdown take)
   library(stamp)
 }
+old_opts <- st_opts_get()
+old_alias <- st_alias_get()
 ```
 
 This article explains how stamp detects changes and records versions.
@@ -22,10 +24,10 @@ We’ll cover:
 
 - Stable object hashing
   ([`st_hash_obj()`](https://randrescastaneda.github.io/stamp/reference/st_hash_obj.md)),
-- Code hashing / provenance
-  ([`st_hash_code()`](https://randrescastaneda.github.io/stamp/reference/st_hash_code.md)),
-- Optional file hashing
-  ([`st_hash_file()`](https://randrescastaneda.github.io/stamp/reference/st_hash_file.md)),
+- Code hashes recorded by `st_save(code = ...)`,
+- Optional file hashes recorded by
+  [`st_save()`](https://randrescastaneda.github.io/stamp/reference/st_save.md)
+  with `store_file_hash = TRUE`,
 - Change-detection helpers
   ([`st_changed()`](https://randrescastaneda.github.io/stamp/reference/st_changed.md),
   [`st_changed_reason()`](https://randrescastaneda.github.io/stamp/reference/st_changed_reason.md),
@@ -36,12 +38,11 @@ We’ll cover:
   [`st_latest()`](https://randrescastaneda.github.io/stamp/reference/st_latest.md),
   [`st_load_version()`](https://randrescastaneda.github.io/stamp/reference/st_load_version.md)).
 
-The core idea: stamp computes stable, reproducible hashes for objects
-and (optionally) the user-supplied code. When you call
-[`st_save()`](https://randrescastaneda.github.io/stamp/reference/st_save.md),
-stamp compares the new hashes with stored metadata (sidecars or
-committed snapshots) and decides whether to write a new version. This
-allows cheap “skip-on-equal” behavior for expensive workflows.
+The core idea: stamp compares object/code hashes and applicable
+restoration metadata with the saved state. For native RDS/QS2
+data.tables, original keys are recorded separately from the content
+hash. Equal hashes alone do not imply a skipped save if the original key
+descriptor changed.
 
 ## Recommended options
 
@@ -65,14 +66,14 @@ st_opts(
 
 ``` r
 
-root <- tempdir()
+root <- tempfile("stamp-hashing-")
 st_init(root)
 ```
 
     ## ✔ stamp initialized
     ##   alias: default
-    ##   root: /tmp/Rtmp5fImdI
-    ##   state: /tmp/Rtmp5fImdI/.stamp
+    ##   root: /tmp/RtmpddvWfd/stamp-hashing-2171a6a7b7f
+    ##   state: /tmp/RtmpddvWfd/stamp-hashing-2171a6a7b7f/.stamp
 
 ``` r
 
@@ -83,8 +84,8 @@ x <- data.frame(a = 1:3)
 st_save(x, p, code = function(z) z, alias = NULL)
 ```
 
-    ## ✔ Saved [qs2] → /tmp/Rtmp5fImdI/demo.qs @
-    ## version 6d4bf8b26ca4ba6e
+    ## ✔ Saved [qs2] → /tmp/RtmpddvWfd/stamp-hashing-2171a6a7b7f/demo.qs @ version
+    ##   de48453210a151af
 
 ``` r
 
@@ -93,7 +94,7 @@ st_save(x, p, code = function(z) z, alias = NULL)
 ```
 
     ## ✔ Skip save (reason: no_change_policy) for
-    ## /tmp/Rtmp5fImdI/demo.qs
+    ##   /tmp/RtmpddvWfd/stamp-hashing-2171a6a7b7f/demo.qs
 
 ``` r
 
@@ -102,10 +103,11 @@ nrow(st_versions(p, alias = NULL)) # should be 1
 
     ## [1] 1
 
-In the snippet above stamp serializes `x` in a deterministic way and
-computes a content hash. If both the content hash and (when provided)
-the code hash match the stored metadata, no new version is created when
-`versioning = "content"`.
+In the snippet above the data.frame content, code and applicable
+restoration state are unchanged, so content policy skips the second
+save. For a data.table, a key-only change can instead create a metadata
+version without changing its content hash; unkeyed inputs never receive
+an inferred key.
 
 Note: the first write will always create the artifact and its
 sidecar(s). If you see the first write skipped, check that the path you
@@ -122,8 +124,8 @@ x2 <- transform(x, a = a + 1L)
 st_save(x2, p, code = function(z) z, alias = NULL)
 ```
 
-    ## ✔ Saved [qs2] → /tmp/Rtmp5fImdI/demo.qs @
-    ## version 235ee9846e8e8d1e
+    ## ✔ Saved [qs2] → /tmp/RtmpddvWfd/stamp-hashing-2171a6a7b7f/demo.qs @ version
+    ##   429e609dd2a15109
 
 ``` r
 
@@ -137,7 +139,7 @@ nrow(st_versions(p, alias = NULL)) # now 2
 st_latest(p, alias = NULL) # latest version id (string)
 ```
 
-    ## [1] "235ee9846e8e8d1e"
+    ## [1] "429e609dd2a15109"
 
 > **Policy:** By design, changing the `code=` you pass to
 > [`st_save()`](https://randrescastaneda.github.io/stamp/reference/st_save.md)
@@ -175,19 +177,19 @@ meta[c(
     ## [1] "qs2"
     ## 
     ## $created_at
-    ## [1] "2026-05-27T07:43:07.655461Z"
+    ## [1] "2026-12-08T17:26:52.153684Z"
     ## 
     ## $size_bytes
     ## [1] 196
     ## 
     ## $content_hash
-    ## [1] "e8a6f72f01ffa70e"
+    ## [1] "989888efe871dabb"
     ## 
     ## $code_hash
     ## [1] "488e8fa49c740261"
     ## 
     ## $file_hash
-    ## [1] "f65210107c092587"
+    ## [1] "4a608c8aeaab8722"
 
 Explanation:
 
@@ -195,9 +197,7 @@ Explanation:
   [`st_hash_obj()`](https://randrescastaneda.github.io/stamp/reference/st_hash_obj.md)).
 
 - `code_hash` is recorded when you provide `code=` to
-  [`st_save()`](https://randrescastaneda.github.io/stamp/reference/st_save.md)
-  (via
-  [`st_hash_code()`](https://randrescastaneda.github.io/stamp/reference/st_hash_code.md)).
+  [`st_save()`](https://randrescastaneda.github.io/stamp/reference/st_save.md).
 
 - `file_hash` is computed after the file write (if
   `store_file_hash = TRUE`) and can be used to detect external file
@@ -205,7 +205,8 @@ Explanation:
 
 - `content_hash` comes from `st_hash_obj(x)`
 
-- `code_hash` comes from `st_hash_code(code)` if you supplied `code=`
+- `code_hash` describes the function, expression, or text supplied as
+  `code=`
 
 - `file_hash` is optional (post-write) and is used to verify on load
 
@@ -323,12 +324,12 @@ head(vids)
 
     ##          version_id      artifact_id     content_hash        code_hash
     ##              <char>           <char>           <char>           <char>
-    ## 1: 235ee9846e8e8d1e b6b7f4eaf8d3b3de e8a6f72f01ffa70e 488e8fa49c740261
-    ## 2: 6d4bf8b26ca4ba6e b6b7f4eaf8d3b3de 913f5bf52f2c0263 488e8fa49c740261
+    ## 1: 429e609dd2a15109 b4851f0b54b31b2d 989888efe871dabb 488e8fa49c740261
+    ## 2: de48453210a151af b4851f0b54b31b2d 62ba8debaab06c1c 488e8fa49c740261
     ##    size_bytes                  created_at sidecar_format
     ##         <num>                      <char>         <char>
-    ## 1:        196 2026-05-27T07:43:07.655461Z           both
-    ## 2:        243 2026-05-27T07:43:07.509155Z           both
+    ## 1:        196 2026-12-08T17:26:52.153684Z           both
+    ## 2:        245 2026-12-08T17:26:52.023559Z           both
 
 ``` r
 
@@ -336,7 +337,7 @@ vid_latest <- st_latest(p, alias = NULL)
 obj_latest <- st_load_version(p, vid_latest, alias = NULL)
 ```
 
-    ## ✔ Loaded ← demo.qs @ 235ee9846e8e8d1e
+    ## ✔ Loaded ← demo.qs @ 429e609dd2a15109
     ## [qs2]
 
 ``` r
@@ -348,7 +349,7 @@ if (nrow(vids) > 1L) {
 }
 ```
 
-    ## ✔ Loaded ← demo.qs @ 6d4bf8b26ca4ba6e
+    ## ✔ Loaded ← demo.qs @ de48453210a151af
     ## [qs2]
 
 [`st_versions()`](https://randrescastaneda.github.io/stamp/reference/st_versions.md)
@@ -374,8 +375,8 @@ x <- data.frame(a = 1:5)
 st_save(x, p, code = function(z) z, alias = NULL)
 ```
 
-    ## ✔ Saved [qs2] → /tmp/Rtmp5fImdI/demo.qs @
-    ## version fb8dd45cccb3d88e
+    ## ✔ Saved [qs2] → /tmp/RtmpddvWfd/stamp-hashing-2171a6a7b7f/demo.qs @ version
+    ##   b09647d6d5df4fa7
 
 ``` r
 
@@ -413,26 +414,29 @@ it easy to locate all history for a specific artifact.
 
 If `verify_on_load = TRUE` and a `content_hash` exists in the sidecar,
 [`st_load()`](https://randrescastaneda.github.io/stamp/reference/st_load.md)
-recomputes the object’s hash and warns if it differs (indicating the
-file changed outside **stamp**).
+recomputes the object’s hash and warns if it differs. A mismatch can
+indicate external changes, stale metadata, or a conversion by the file
+format.
 
 ``` r
 
 invisible(st_load(p, alias = NULL)) # triggers optional verify; warns on mismatch
 ```
 
-    ## Warning: No primary key recorded for /tmp/Rtmp5fImdI/demo.qs.
+    ## Warning: No primary key recorded for /tmp/RtmpddvWfd/stamp-hashing-2171a6a7b7f/demo.qs.
     ## ℹ You can add one with `st_add_pk()`.
 
-    ## ✔ Loaded [qs2] ← /tmp/Rtmp5fImdI/demo.qs
+    ## ✔ Loaded [qs2] ←
+    ## /tmp/RtmpddvWfd/stamp-hashing-2171a6a7b7f/demo.qs
 
 If `verify_on_load = TRUE`,
 [`st_load()`](https://randrescastaneda.github.io/stamp/reference/st_load.md)
 recomputes
 [`st_hash_obj()`](https://randrescastaneda.github.io/stamp/reference/st_hash_obj.md)
 and compares it to the `content_hash` recorded in the sidecar or
-snapshot. A mismatch usually means the file was modified outside of
-stamp and re-saving is recommended.
+snapshot. Compare the loaded data with the original source before
+updating metadata or saving again. Use RDS or QS2 when exact ‘R’ object
+round-trips are required.
 
 ## Troubleshooting
 
@@ -462,13 +466,14 @@ Compare with relaxed checks or coerce types before comparison.
 
 **Q: I see a warning on load about hash mismatch.** A: With
 `verify_on_load = TRUE`, **stamp** recomputes the object hash and warns
-if it differs from the sidecar’s `content_hash`. This indicates the file
-was modified outside **stamp** or the sidecar is stale. Re-save to
-repair.
+if it differs from the sidecar’s `content_hash`. The cause can be an
+external change, stale metadata, or a format conversion such as the CSV
+type changes described above. Check the data before saving again.
 
-**Q: `qs2` isn’t installed.** A: `qs2` is preferred. If unavailable,
-**stamp** falls back to `{qs}` for read/write under the `"qs2"` handler.
-Install [qs2](https://github.com/qsbase/qs2) for best performance.
+**Q: `qs2` isn’t installed.** A: `qs2` is a required dependency. The
+`"qs2"` handler does not fall back to `{qs}`. Restore the
+[qs2](https://github.com/qsbase/qs2) installation before reading or
+writing QS2 artifacts.
 
 **Q: Sidecars not appearing.** A: Check
 `st_opts("meta_format", .get = TRUE)` — set to `"json"`, `"qs2"`, or

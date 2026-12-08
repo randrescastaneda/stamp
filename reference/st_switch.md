@@ -20,3 +20,31 @@ st_switch(alias)
 ## Value
 
 Invisibly returns the alias.
+
+## Examples
+
+``` r
+local({
+  root <- tempfile("stamp-switch-")
+  old_alias <- st_alias_get()
+  on.exit({
+    if (!is.null(old_alias)) {
+      st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
+    }
+    unlink(root, recursive = TRUE)
+  }, add = TRUE)
+  alias <- basename(root)
+  st_init(root, alias = alias, verbose = FALSE)
+  st_switch(alias)
+  st_alias_get()
+})
+#> $root
+#> /tmp/RtmpZmTDOA/stamp-switch-1c816b0f9d61
+#> 
+#> $state_dir
+#> [1] ".stamp"
+#> 
+#> $stamp_path
+#> /tmp/RtmpZmTDOA/stamp-switch-1c816b0f9d61/.stamp
+#> 
+```

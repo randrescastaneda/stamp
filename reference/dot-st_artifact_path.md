@@ -24,10 +24,10 @@ Character scalar absolute path to the artifact file
 
 ## Details
 
-Structure: /\<rel_path\>/
+Structure: `<root>/<rel_path>/<filename>`
 
 Examples:
 
-- rel_path: "data.qs2" → artifact: /data.qs2/data.qs2
+- rel_path: "data.qs2" → artifact: `<root>/data.qs2/data.qs2`
 
-- rel_path: "dirA/file.qs" → artifact: /dirA/file.qs/file.qs
+- rel_path: "dirA/file.qs" → artifact: `<root>/dirA/file.qs/file.qs`

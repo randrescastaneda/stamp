@@ -22,3 +22,15 @@ st_get_pk(x_or_meta)
 ## Value
 
 Character vector of primary-key column names (may be length 0).
+
+## Examples
+
+``` r
+df <- st_with_pk(data.frame(id = 1:3), "id")
+st_get_pk(df)
+#> [1] "id"
+st_get_pk(list(pk = list(keys = c("country", "year"))))
+#> [1] "country" "year"   
+st_get_pk(data.frame(id = 1:3))
+#> character(0)
+```

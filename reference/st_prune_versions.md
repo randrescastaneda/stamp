@@ -12,8 +12,9 @@ st_prune_versions(path = NULL, policy = Inf, dry_run = TRUE, alias = NULL)
 
 - path:
 
-  Optional character vector of artifact paths to restrict pruning. If
-  NULL (default), applies the policy to all artifacts in the catalog.
+  Optional character vector of artifact logical paths to restrict
+  pruning. If NULL (default), applies the policy to all artifacts in the
+  catalog.
 
 - policy:
 
@@ -36,8 +37,11 @@ st_prune_versions(path = NULL, policy = Inf, dry_run = TRUE, alias = NULL)
 
 ## Value
 
-Invisibly, a data.frame of pruned (or would-prune) versions with
-columns: artifact_path, version_id, created_at, size_bytes.
+Invisibly, a data.frame of pruned (or would-prune) versions with columns
+artifact_id, artifact_path, version_id, created_at, size_bytes,
+protected and reason. Protected candidates have reason
+`"execution_reference"`; other candidates have `"policy"`. Some no-op
+cases return an empty data.frame without columns.
 
 ## Details
 
@@ -67,8 +71,8 @@ sorting each artifact’s versions by `created_at` (newest → oldest). The
 
 **Dry runs vs destructive mode.** With `dry_run = TRUE`, the function
 only reports what *would* be pruned (and estimates reclaimed space).
-With `dry_run = FALSE`, it deletes the snapshot directories under
-`<state_dir>/versions/...` and updates the catalog accordingly:
+With `dry_run = FALSE`, it deletes the snapshot directories under each
+artifact's `versions/` folder and updates the catalog accordingly:
 
 - removes rows from the `versions` table,
 
@@ -94,90 +98,39 @@ for the just-written artifact (keep-all is the default).
 
 - Use `dry_run = TRUE` first to verify what would be removed.
 
+- Committed records protect output/parent pins and retained original
+  ancestry. Before applying a path-filtered deletion, the relevant
+  alias-wide proof is validated. Invalid proof or a protected selection
+  causes refusal before any deletion. Automatic save-time retention uses
+  the same protection.
+
+- Committed execution records themselves are retained; receipt garbage
+  collection is not provided.
+
 ## Examples
 
 ``` r
-# \donttest{
-# Minimal setup: temp project with three artifacts and multiple versions
-st_opts_reset()
-st_opts(versioning = "content", meta_format = "json")
-#> ✔ stamp options updated
-#>   versioning = "content", meta_format = "json"
-
-root <- tempdir()
-st_init(root)
-#> ✔ stamp initialized
-#>   alias: default
-#>   root: /tmp/Rtmpt5GyNf
-#>   state: /tmp/Rtmpt5GyNf/.stamp
-
-# A, B, C
-pA <- fs::path(root, "A.qs"); xA <- data.frame(a = 1:3)
-pB <- fs::path(root, "B.qs"); pC <- fs::path(root, "C.qs")
-
-# First versions
-st_save(xA, pA, code = function(z) z)
-#> ✔ Saved [qs2] → /tmp/Rtmpt5GyNf/A.qs @ version 1a498e618929391e
-st_save(transform(xA, b = a * 2), pB, code = function(z) z,
-        parents = list(list(path = pA, version_id = st_latest(pA))))
-#> ✔ Saved [qs2] → /tmp/Rtmpt5GyNf/B.qs @ version 3afa9940d36fae5b
-st_save(transform(st_load(pB), c = b + 1L), pC, code = function(z) z,
-        parents = list(list(path = pB, version_id = st_latest(pB))))
-#> Warning: No primary key recorded for /tmp/Rtmpt5GyNf/B.qs.
-#> ℹ You can add one with `st_add_pk()`.
-#> ✔ Loaded [qs2] ← /tmp/Rtmpt5GyNf/B.qs
-#> ✔ Saved [qs2] → /tmp/Rtmpt5GyNf/C.qs @ version 9e0ca18198d900ed
-
-# Create a couple of extra versions for A to have data to prune
-st_save(transform(xA, a = a + 10L), pA, code = function(z) z)
-#> ✔ Saved [qs2] → /tmp/Rtmpt5GyNf/A.qs @ version a26d174637791342
-st_save(transform(xA, a = a + 20L), pA, code = function(z) z)
-#> ✔ Saved [qs2] → /tmp/Rtmpt5GyNf/A.qs @ version c56f3994280b3ba6
-
-# Inspect versions for A
-st_versions(pA)
-#>          version_id      artifact_id     content_hash        code_hash
-#>              <char>           <char>           <char>           <char>
-#> 1: c56f3994280b3ba6 91284b070abdd65c 63b858baf4c7dd1a 488e8fa49c740261
-#> 2: a26d174637791342 91284b070abdd65c 4e3925d95d485e34 488e8fa49c740261
-#> 3: 1a498e618929391e 91284b070abdd65c 913f5bf52f2c0263 488e8fa49c740261
-#>    size_bytes                  created_at sidecar_format
-#>         <num>                      <char>         <char>
-#> 1:        201 2026-05-27T07:42:59.798313Z           json
-#> 2:        198 2026-05-27T07:42:59.764953Z           json
-#> 3:        243 2026-05-27T07:42:59.570440Z           json
-
-# 1) Keep everything (no-op)
-st_prune_versions(policy = Inf, dry_run = TRUE)
-#> ✔ Retention policy is Inf: no pruning performed.
-
-# 2) Keep only the latest 1 per artifact (dry run)
-st_prune_versions(policy = 1, dry_run = TRUE)
+local({
+  root <- tempfile("stamp-prune-")
+  old_opts <- st_opts_get()
+  old_alias <- st_alias_get()
+  on.exit({
+    suppressMessages(do.call(st_opts, old_opts))
+    if (!is.null(old_alias)) {
+      st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
+    }
+    unlink(root, recursive = TRUE)
+  }, add = TRUE)
+  st_opts_reset()
+  st_init(root, verbose = FALSE)
+  for (i in 1:3) st_save(i, "value.rds", verbose = FALSE)
+  preview <- st_prune_versions("value.rds", policy = 1, dry_run = TRUE)
+  preview$version_id
+  st_prune_versions("value.rds", policy = 1, dry_run = FALSE)
+  nrow(st_versions("value.rds"))
+  st_load("value.rds", verbose = FALSE)
+})
 #> ✔ DRY RUN: 2 versions would be pruned across 1 artifact.
-#>   Estimated space reclaimed: ~441 bytes
-
-# 3) Combined policy:
-#    - keep the latest 2 per artifact
-#    - and also keep any versions newer than 7 days (union of both)
-st_prune_versions(policy = list(n = 2, days = 7), dry_run = TRUE)
-#> ✔ DRY RUN: 1 version would be pruned across 1 artifact.
-#>   Estimated space reclaimed: ~243 bytes
-
-# 4) Restrict pruning to a single artifact path
-st_prune_versions(path = pA, policy = 1, dry_run = TRUE)
-#> ✔ DRY RUN: 2 versions would be pruned across 1 artifact.
-#>   Estimated space reclaimed: ~441 bytes
-
-# 5) Apply pruning (destructive): keep latest 1 everywhere
-#    (Uncomment to run for real)
-# st_prune_versions(policy = 1, dry_run = FALSE)
-
-# Optional: set a default retention policy and have st_save() apply it
-# after each write via .st_apply_retention() (internal helper).
-# For example, keep last 2 versions going forward:
-st_opts(retain_versions = 2)
-#> ✔ stamp options updated
-#>   retain_versions = "2"
-# Next saves will write a new version and then prune older ones for that artifact.
-# }
+#>   Estimated space reclaimed: ~234 bytes
+#> [1] 3
 ```

@@ -15,6 +15,8 @@ if (dev_mode && requireNamespace("pkgload", quietly = TRUE)) {
   # fall back to the installed package (the path CRAN, CI, and pkgdown take)
   library(stamp)
 }
+old_opts <- st_opts_get()
+old_alias <- st_alias_get()
 ```
 
 This vignette shows how to keep your **versions store** lean and your
@@ -25,8 +27,6 @@ This vignette shows how to keep your **versions store** lean and your
 - **Table metadata**: record **primary keys (PKs)** and sidecar metadata
   so downstream code understands the **grain** and integrity of each
   table.
-- **Partitioned datasets**: read/write tidy “Hive-style” layouts (e.g.,
-  `country=PER/year=2023/part.qs2`) and bind them efficiently.
 
 Key APIs:
 
@@ -36,11 +36,6 @@ Key APIs:
 - PK metadata: `st_save(..., pk = c(...))`,
   [`st_add_pk()`](https://randrescastaneda.github.io/stamp/reference/st_add_pk.md),
   [`st_inspect_pk()`](https://randrescastaneda.github.io/stamp/reference/st_inspect_pk.md)
-- Partition helpers:
-  [`st_part_path()`](https://randrescastaneda.github.io/stamp/reference/st_part_path.md),
-  [`st_save_part()`](https://randrescastaneda.github.io/stamp/reference/st_save_part.md),
-  [`st_list_parts()`](https://randrescastaneda.github.io/stamp/reference/st_list_parts.md),
-  [`st_load_parts()`](https://randrescastaneda.github.io/stamp/reference/st_load_parts.md)
 
 **Policy syntax** (for `retain_versions` or
 `st_prune_versions(policy=...)`):
@@ -66,17 +61,14 @@ Key APIs:
 
 ``` r
 
-root <- fs::path(tempdir(), "stamp-retention-example")
-if (fs::dir_exists(root)) {
-  fs::dir_delete(root)
-}
+root <- tempfile("stamp-retention-")
 st_init(root)
 ```
 
     ## ✔ stamp initialized
     ##   alias: default
-    ##   root: /tmp/RtmpkCtud5/stamp-retention-example
-    ##   state: /tmp/RtmpkCtud5/stamp-retention-example/.stamp
+    ##   root: /tmp/Rtmp5NAsdG/stamp-retention-22cff32a536
+    ##   state: /tmp/Rtmp5NAsdG/stamp-retention-22cff32a536/.stamp
 
 We’ll create a few artifacts and multiple versions to demonstrate
 pruning:
@@ -108,48 +100,48 @@ st_opts(retain_versions = Inf)
 st_save(xA1, pA, code = function(z) z, alias = NULL)
 ```
 
-    ## ✔ Saved [qs2] → /tmp/RtmpkCtud5/stamp-retention-example/A.qs @ version
-    ##   a3e17f7d1b47b269
+    ## ✔ Saved [qs2] → /tmp/Rtmp5NAsdG/stamp-retention-22cff32a536/A.qs @ version
+    ##   e47e82f2a55c3dc6
 
 ``` r
 
 st_save(xA2, pA, code = function(z) z, alias = NULL)
 ```
 
-    ## ✔ Saved [qs2] → /tmp/RtmpkCtud5/stamp-retention-example/A.qs @ version
-    ##   e0a2cd0626918d2c
+    ## ✔ Saved [qs2] → /tmp/Rtmp5NAsdG/stamp-retention-22cff32a536/A.qs @ version
+    ##   9802b28176d19f38
 
 ``` r
 
 st_save(xA3, pA, code = function(z) z, alias = NULL)
 ```
 
-    ## ✔ Saved [qs2] → /tmp/RtmpkCtud5/stamp-retention-example/A.qs @ version
-    ##   736ee99da5d3c00e
+    ## ✔ Saved [qs2] → /tmp/Rtmp5NAsdG/stamp-retention-22cff32a536/A.qs @ version
+    ##   ee1f9cbea3461d19
 
 ``` r
 
 st_save(xB1, pB, code = function(z) z, alias = NULL)
 ```
 
-    ## ✔ Saved [qs2] → /tmp/RtmpkCtud5/stamp-retention-example/B.qs @ version
-    ##   f551a45b97bbd7dc
+    ## ✔ Saved [qs2] → /tmp/Rtmp5NAsdG/stamp-retention-22cff32a536/B.qs @ version
+    ##   55d776fe0435deba
 
 ``` r
 
 st_save(xB2, pB, code = function(z) z, alias = NULL)
 ```
 
-    ## ✔ Saved [qs2] → /tmp/RtmpkCtud5/stamp-retention-example/B.qs @ version
-    ##   c2c918b45dfa929a
+    ## ✔ Saved [qs2] → /tmp/Rtmp5NAsdG/stamp-retention-22cff32a536/B.qs @ version
+    ##   b6661a5fed08eb8c
 
 ``` r
 
 st_save(xC1, pC, code = function(z) z, alias = NULL)
 ```
 
-    ## ✔ Saved [qs2] → /tmp/RtmpkCtud5/stamp-retention-example/C.qs @ version
-    ##   71b9aee6383c85cb
+    ## ✔ Saved [qs2] → /tmp/Rtmp5NAsdG/stamp-retention-22cff32a536/C.qs @ version
+    ##   abdd73dd244b30c1
 
 Inspect store & catalog:
 
@@ -171,14 +163,14 @@ print(st_versions(pA, alias = NULL))
 
     ##          version_id      artifact_id     content_hash        code_hash
     ##              <char>           <char>           <char>           <char>
-    ## 1: 736ee99da5d3c00e 2205c1ccfaa4c8e4 b3c012fc5cb6cfd5 488e8fa49c740261
-    ## 2: e0a2cd0626918d2c 2205c1ccfaa4c8e4 2fa93012845f84ac 488e8fa49c740261
-    ## 3: a3e17f7d1b47b269 2205c1ccfaa4c8e4 913f5bf52f2c0263 488e8fa49c740261
+    ## 1: ee1f9cbea3461d19 21c3eb775c61a066 c9013165cc863a51 488e8fa49c740261
+    ## 2: 9802b28176d19f38 21c3eb775c61a066 84993efe38ccb7b3 488e8fa49c740261
+    ## 3: e47e82f2a55c3dc6 21c3eb775c61a066 62ba8debaab06c1c 488e8fa49c740261
     ##    size_bytes                  created_at sidecar_format
     ##         <num>                      <char>         <char>
-    ## 1:        243 2026-05-27T07:43:55.325155Z           json
-    ## 2:        243 2026-05-27T07:43:55.280297Z           json
-    ## 3:        243 2026-05-27T07:43:55.223266Z           json
+    ## 1:        244 2026-12-08T17:27:19.897274Z           json
+    ## 2:        244 2026-12-08T17:27:19.858202Z           json
+    ## 3:        245 2026-12-08T17:27:19.807863Z           json
 
 ``` r
 
@@ -187,12 +179,12 @@ print(st_versions(pB, alias = NULL))
 
     ##          version_id      artifact_id     content_hash        code_hash
     ##              <char>           <char>           <char>           <char>
-    ## 1: c2c918b45dfa929a 8aadc661e61ba2aa eecea3a9080f6878 488e8fa49c740261
-    ## 2: f551a45b97bbd7dc 8aadc661e61ba2aa 241f6ccd5b268648 488e8fa49c740261
+    ## 1: b6661a5fed08eb8c 2299f573a1dfe3b7 e36478ccde810d51 488e8fa49c740261
+    ## 2: 55d776fe0435deba 2299f573a1dfe3b7 c215a395b52ae175 488e8fa49c740261
     ##    size_bytes                  created_at sidecar_format
     ##         <num>                      <char>         <char>
-    ## 1:        199 2026-05-27T07:43:55.393633Z           json
-    ## 2:        202 2026-05-27T07:43:55.357348Z           json
+    ## 1:        200 2026-12-08T17:27:19.960359Z           json
+    ## 2:        203 2026-12-08T17:27:19.926839Z           json
 
 ``` r
 
@@ -201,10 +193,10 @@ print(st_versions(pC, alias = NULL))
 
     ##          version_id      artifact_id     content_hash        code_hash
     ##              <char>           <char>           <char>           <char>
-    ## 1: 71b9aee6383c85cb d4391a1f232530b8 c3b7f066d3ee5e84 488e8fa49c740261
+    ## 1: abdd73dd244b30c1 fc7652715db55f19 497f4b4163bba213 488e8fa49c740261
     ##    size_bytes                  created_at sidecar_format
     ##         <num>                      <char>         <char>
-    ## 1:        243 2026-05-27T07:43:55.425889Z           json
+    ## 1:        245 2026-12-08T17:27:19.992794Z           json
 
 ------------------------------------------------------------------------
 
@@ -223,7 +215,7 @@ st_prune_versions(path = pA, policy = 2, dry_run = TRUE, alias = NULL)
 ```
 
     ## ✔ DRY RUN: 1 version would be pruned across 1 artifact.
-    ##   Estimated space reclaimed: ~243 bytes
+    ##   Estimated space reclaimed: ~245 bytes
 
 ``` r
 
@@ -232,12 +224,12 @@ repA <- st_prune_versions(path = pA, policy = 2, dry_run = FALSE, alias = NULL)
 repA
 ```
 
-    ##         artifact_id                                artifact_path
-    ##              <char>                                       <char>
-    ## 1: 2205c1ccfaa4c8e4 /tmp/RtmpkCtud5/stamp-retention-example/A.qs
-    ##          version_id                  created_at size_bytes
-    ##              <char>                      <char>      <num>
-    ## 1: a3e17f7d1b47b269 2026-05-27T07:43:55.223266Z        243
+    ##         artifact_id                                    artifact_path
+    ##              <char>                                           <char>
+    ## 1: 21c3eb775c61a066 /tmp/Rtmp5NAsdG/stamp-retention-22cff32a536/A.qs
+    ##          version_id                  created_at size_bytes protected reason
+    ##              <char>                      <char>      <num>    <lgcl> <char>
+    ## 1: e47e82f2a55c3dc6 2026-12-08T17:27:19.807863Z        245     FALSE policy
 
 ``` r
 
@@ -259,8 +251,7 @@ plan in CI logs for audit.
 st_prune_versions(policy = list(days = 14), dry_run = TRUE, alias = NULL)
 ```
 
-    ## ✔ DRY RUN: 1 version would be pruned across 1 artifact.
-    ##   Estimated space reclaimed: ~243 bytes
+    ## ✔ Retention policy matched zero versions; nothing to prune.
 
 ``` r
 
@@ -268,20 +259,14 @@ st_prune_versions(policy = list(days = 14), dry_run = TRUE, alias = NULL)
 repAll <- st_prune_versions(policy = list(days = 14), alias = NULL)
 ```
 
-    ## ✔ DRY RUN: 1 version would be pruned across 1 artifact.
-    ##   Estimated space reclaimed: ~243 bytes
+    ## ✔ Retention policy matched zero versions; nothing to prune.
 
 ``` r
 
 head(repAll)
 ```
 
-    ##         artifact_id                                artifact_path
-    ##              <char>                                       <char>
-    ## 1: 2205c1ccfaa4c8e4 /tmp/RtmpkCtud5/stamp-retention-example/A.qs
-    ##          version_id                  created_at size_bytes
-    ##              <char>                      <char>      <num>
-    ## 1: e0a2cd0626918d2c 2026-05-27T07:43:55.280297Z        243
+    ## Empty data.table (0 rows and 7 cols): artifact_id,artifact_path,version_id,created_at,size_bytes,protected...
 
 ### Combine **count + recency** (union semantics)
 
@@ -332,8 +317,8 @@ xA4 <- data.frame(a = 4:6)
 st_save(xA4, pA, code = function(z) z, alias = NULL)
 ```
 
-    ## ✔ Saved [qs2] → /tmp/RtmpkCtud5/stamp-retention-example/A.qs @ version
-    ##   fb20036f4dab9708
+    ## ✔ Saved [qs2] → /tmp/Rtmp5NAsdG/stamp-retention-22cff32a536/A.qs @ version
+    ##   f0aa9483b5fa4c8f
 
 ``` r
 
@@ -363,9 +348,9 @@ st_opts(retain_versions = Inf) # keep all versions
     ## ✔ stamp options updated
     ##   retain_versions = "Inf"
 
-**Where to set this** For project-wide behavior, set
-`options(stamp.retain_versions = ...)` in your project `.Rprofile`. At
-runtime, `st_opts(retain_versions = ...)` takes precedence.
+**Where to set this** For project-wide behavior, call
+`st_opts(retain_versions = ...)` in your project setup script after
+loading `stamp`.
 
 ------------------------------------------------------------------------
 
@@ -394,8 +379,9 @@ p_pop <- "inputs/population.qs"
 st_save(pop, p_pop, pk = c("country", "year", "reporting_level"), alias = NULL)
 ```
 
-    ## ✔ Saved [qs2] → /tmp/RtmpkCtud5/stamp-retention-example/inputs/population.qs @
-    ##   version 7eedad63acc26b49
+    ## ✔ Saved [qs2] →
+    ##   /tmp/Rtmp5NAsdG/stamp-retention-22cff32a536/inputs/population.qs @ version
+    ##   2c193fa3ac5c1d69
 
 **Effects**
 
@@ -422,7 +408,8 @@ st_add_pk(p_pop, keys = c("country", "year", "reporting_level"))
 
     ## ✔ stamp options updated
     ##   require_pk_on_load = "FALSE"
-    ## ✔ Loaded [qs2] ← /tmp/RtmpkCtud5/stamp-retention-example/inputs/population.qs
+    ## ✔ Loaded [qs2] ←
+    ##   /tmp/Rtmp5NAsdG/stamp-retention-22cff32a536/inputs/population.qs
     ## ✔ Recorded primary key for inputs/population.qs --> country, year,
     ##   reporting_level
     ## ✔ stamp options updated
@@ -436,7 +423,7 @@ obj <- st_load(p_pop, alias = NULL)
 ```
 
     ## ✔ Loaded [qs2] ←
-    ## /tmp/RtmpkCtud5/stamp-retention-example/inputs/population.qs
+    ##   /tmp/Rtmp5NAsdG/stamp-retention-22cff32a536/inputs/population.qs
 
 ``` r
 
@@ -569,124 +556,14 @@ Integrity checks on load (if enabled via
 
 ------------------------------------------------------------------------
 
-## Partitioned datasets (Hive-style)
-
-When you need **one file per key combo** (e.g., per country/year), use
-the partition helpers. Layout:
-
-    <base>/<k1>=<v1>/<k2>=<v2>/part.<ext>
-
-### Create partitions & save parts
-
-``` r
-
-base <- "inputs/country_year"
-
-# Paths (order of keys doesn't matter; normalized internally)
-p_per_2023 <- st_part_path(
-  base,
-  key = list(country = "PER", year = 2023),
-  format = "qs2"
-)
-p_mex_2022 <- st_part_path(base, key = list(country = "MEX", year = 2022))
-
-per_tbl <- data.frame(country = "PER", year = 2023, pop = 34.5)
-mex_tbl <- data.frame(country = "MEX", year = 2022, pop = 126.7)
-
-# Save; PK recorded in each partition's sidecar
-st_save_part(
-  per_tbl,
-  base,
-  key = list(country = "PER", year = 2023),
-  pk = c("country", "year"),
-  alias = NULL
-)
-```
-
-    ## ✔ Saved [qs2] →
-    ##   /tmp/RtmpkCtud5/stamp-retention-example/inputs/country_year/country=PER/year=2023/part.qs2
-    ##   @ version 433159b4151e2e65
-
-``` r
-
-st_save_part(
-  mex_tbl,
-  base,
-  key = list(country = "MEX", year = 2022),
-  pk = c("country", "year"),
-  alias = NULL
-)
-```
-
-    ## ✔ Saved [qs2] →
-    ##   /tmp/RtmpkCtud5/stamp-retention-example/inputs/country_year/country=MEX/year=2022/part.qs2
-    ##   @ version 5cefb09e4bd2f03e
-
-> [`st_save_part()`](https://randrescastaneda.github.io/stamp/reference/st_save_part.md)
-> uses
-> [`st_save()`](https://randrescastaneda.github.io/stamp/reference/st_save.md)
-> under the hood and writes sidecars in a local `stmeta/` directory
-> inside each partition.
-
-### Discover & load
-
-``` r
-
-# List artifacts (sidecars under stmeta/ are ignored)
-st_list_parts(base)
-```
-
-    ## [1] path
-    ## <0 rows> (or 0-length row.names)
-
-``` r
-
-st_list_parts(base, filter = list(country = "PER"))
-```
-
-    ## [1] path
-    ## <0 rows> (or 0-length row.names)
-
-``` r
-
-# Bind rows (adds key columns as ordinary columns)
-all_parts <- st_load_parts(base, as = "rbind")
-all_parts
-```
-
-    ## data frame with 0 columns and 0 rows
-
-``` r
-
-# data.table option (if installed)
-if (requireNamespace("data.table", quietly = TRUE)) {
-  dt <- st_load_parts(base, as = "dt")
-  dt[]
-}
-```
-
-    ## Null data.table (0 rows and 0 cols)
-
-**Notes**
-
-- If a partition artifact is **not** a `data.frame`,
-  [`st_load_parts()`](https://randrescastaneda.github.io/stamp/reference/st_load_parts.md)
-  returns a one-row table with a `.object` list-column and still appends
-  the key columns.
-- Folder keys (e.g., `country=PER/year=2023`) should **agree** with the
-  partition table’s PK columns.
-
-------------------------------------------------------------------------
-
 ## Recommendations & Recipes
 
 - **Safety first**: always `dry_run = TRUE` on large catalogs; store the
   plan for auditability.
 - **Auto vs. manual**: prefer **auto retention** for day-to-day saves;
   add a **manual prune** step in release or housekeeping jobs.
-- **Project defaults**: set `options(stamp.retain_versions = ...)` in
-  `.Rprofile`; override at runtime with
-  [`st_opts()`](https://randrescastaneda.github.io/stamp/reference/st_opts.md).
+- **Project defaults**: call `st_opts(retain_versions = ...)` in your
+  project setup script after loading `stamp`.
 - **CI**: enforce `require_pk_on_load = TRUE` and run
   `st_prune_versions(..., dry_run = TRUE)` to produce a log before
   destructive steps.
@@ -708,7 +585,3 @@ the **days** window.
 `stmeta/`.
 [`st_load()`](https://randrescastaneda.github.io/stamp/reference/st_load.md)
 re-attaches them as `attr(x, "stamp_pk")`.
-
-**Do partition helpers change how retention works?** No. Each partition
-artifact is versioned/pruned independently, inheriting the same
-retention policies.

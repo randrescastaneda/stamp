@@ -24,3 +24,11 @@ st_with_pk(x, keys)
 ## Value
 
 The input data.frame with attribute `stamp_pk` set.
+
+## Examples
+
+``` r
+df <- st_with_pk(data.frame(id = 1:3, value = letters[1:3]), "id")
+st_get_pk(df)
+#> [1] "id"
+```

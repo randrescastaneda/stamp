@@ -33,4 +33,31 @@ st_init(root = ".", state_dir = ".stamp", alias = NULL, verbose = TRUE)
 
 ## Value
 
-(invisibly) the absolute state dir
+Invisibly, the absolute path to the state directory.
+
+## Examples
+
+``` r
+local({
+  root <- tempfile("stamp-init-")
+  old_alias <- st_alias_get()
+  on.exit({
+    if (!is.null(old_alias)) {
+      st_init(old_alias$root, state_dir = old_alias$state_dir, verbose = FALSE)
+    }
+    unlink(root, recursive = TRUE)
+  }, add = TRUE)
+  state_dir <- st_init(root, verbose = FALSE)
+  dir.exists(state_dir)
+  st_alias_get()
+})
+#> $root
+#> /tmp/RtmpZmTDOA/stamp-init-1c813733981f
+#> 
+#> $state_dir
+#> [1] ".stamp"
+#> 
+#> $stamp_path
+#> /tmp/RtmpZmTDOA/stamp-init-1c813733981f/.stamp
+#> 
+```

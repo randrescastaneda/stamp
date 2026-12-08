@@ -19,5 +19,3 @@
   stamp](https://randrescastaneda.github.io/stamp/articles/using-alias.md):
 - [Version Retention, Pruning, and Table
   Metadata](https://randrescastaneda.github.io/stamp/articles/version_retention_prune.md):
-- [Working with Partitioned
-  Datasets](https://randrescastaneda.github.io/stamp/articles/partitions.md):

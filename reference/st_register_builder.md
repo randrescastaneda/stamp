@@ -36,3 +36,19 @@ st_register_builder(path, fun, name = NULL)
 ## Value
 
 Invisibly TRUE.
+
+## Examples
+
+``` r
+local({
+  path <- tempfile(fileext = ".rds")
+  on.exit(st_clear_builders(path), add = TRUE)
+  st_register_builder(path, function(path, parents) list(x = 1:3),
+                      name = "sequence")
+  st_builders()
+})
+#> ✔ Registered builder for /tmp/RtmpZmTDOA/file1c81972eec5.rds (sequence)
+#> ✔ Cleared builders for /tmp/RtmpZmTDOA/file1c81972eec5.rds
+#>                                                 path     name
+#> 2173cda2a3016e54 /tmp/RtmpZmTDOA/file1c81972eec5.rds sequence
+```

@@ -16,12 +16,13 @@ clarity and testability.
 
   Version to restore. Can be specified as:
 
-  - Integer offset from latest (1 = current/latest, 2 = previous, 3 =
-    two versions back, etc.)
+  - Non-positive integer offset (0 = latest, -1 = previous, etc.)
+
+  - Deprecated positive position (1 = latest, 2 = previous, etc.)
 
   - Character string "latest" for the most recent version
 
-  - Character string "oldest" for the first saved version
+  - Character string "oldest" for the oldest retained version
 
   - Version ID string from the version history
 
@@ -39,7 +40,8 @@ Character scalar version_id
 
 ## Note
 
-When using integer offsets, version = 1 restores the current/latest
-version, which is equivalent to specifying version = "latest". This
-allows for consistent offset-based indexing where higher numbers
-represent older versions.
+Offsets count through retained snapshots, newest first. Positive
+positions retain their old meaning with a deprecation warning; replace
+position `p` with offset `1 - p`. The public restore default is
+unchanged. No stored version IDs or snapshots are modified by
+resolution.

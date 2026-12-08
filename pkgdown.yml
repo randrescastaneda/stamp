@@ -1,17 +1,16 @@
 pandoc: 3.8.3
-pkgdown: 2.2.0
+pkgdown: 2.2.1
 pkgdown_sha: ~
 articles:
   builders-plans: builders-plans.html
   hashing-and-versions: hashing-and-versions.html
   lineage-rebuilds: lineage-rebuilds.html
-  partitions: partitions.html
   setup-and-basics: setup-and-basics.html
   stamp-directory: stamp-directory.html
   stamp: stamp.html
   using-alias: using-alias.html
   version_retention_prune: version_retention_prune.html
-last_built: 2026-05-27T07:42Z
+last_built: 2026-12-08T17:26Z
 urls:
   reference: https://randrescastaneda.github.io/stamp/reference
   article: https://randrescastaneda.github.io/stamp/articles

@@ -1,7 +1,7 @@
 # Catalog file path (internal)
 
 Return the path to the on-disk catalog file under the package state
-directory: /\<state_dir\>/catalog.qs2
+directory: `<root>/<state_dir>/catalog.qs2`
 
 ## Usage
 
