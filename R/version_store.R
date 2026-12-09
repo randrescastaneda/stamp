@@ -1325,7 +1325,9 @@ st_lineage <- function(path, depth = 1L, alias = NULL) {
       data.frame(
         child_path = cpth,
         child_version = as.character(c_vid),
-        parent_path = .st_norm_path(path),
+        # Same form as the snapshot scan below, so both routes agree (on
+        # Windows the normalized path is in lower case).
+        parent_path = .st_normalize_path(.st_norm_path(path)),
         parent_version = as.character(idx$parent_version_id[[i]]),
         stringsAsFactors = FALSE
       )

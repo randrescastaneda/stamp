@@ -1,3 +1,18 @@
+# stamp (development version)
+
+* `st_save()` without a request or semantic schema now records the missing
+  version when an earlier save stopped after writing the file and before
+  recording its version. Before, every later save of the same object was
+  skipped as unchanged and then failed. Request-aware and semantic-schema
+  saves are unchanged.
+* When a save fails and `st_save()` returns no version, the result now has
+  `error`, the message of the failure, also with `verbose = FALSE`.
+* Saving works on file systems that cannot lock files, such as a network share
+  mounted on macOS. stamp warns once and saves without a lock (#19).
+* A saved file is identified by its place inside its store, not by its full
+  address, so files saved from another computer or under another mount name
+  are found (#20).
+
 # stamp 0.1.1
 
 * Loading stamp no longer adds global R options or changes the user's CLI theme.

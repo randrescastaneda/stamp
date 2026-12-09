@@ -1,23 +1,37 @@
 url: https://randrescastaneda.github.io/stamp/
 template:
   bootstrap: 5
-  bootswatch: flatly   # pick any; or remove for default
+  light-switch: true
+  theme: github-light
+  theme-dark: github-dark
   bslib:
-    pkgdown-nav-height: 56px
+    bg: "#f7f8f3"
+    fg: "#172b24"
+    primary: "#17624e"
+    navbar-light-bg: "#f7f8f3"
+    navbar-dark-bg: "#151f1a"
+    pkgdown-nav-height: 68px
 
 development:
-  mode: auto
+  mode: release
 
 home:
-  title: stamp
-  description: Simple, opinionated disk I/O for data processing hashing.
+  title: Versioned data artifacts for R
+  description: Save R objects with sidecar metadata, inspect their version history, and trace the inputs behind your results.
+  sidebar: false
 
 navbar:
   title: stamp
   structure:
-    left:  [intro, reference, articles]
-    right: [search, github]
+    left:  [intro, reference, articles, news]
+    right: [search, github, lightswitch]
   components:
+    intro:
+      text: Get started
+      href: articles/setup-and-basics.html
+    news:
+      text: Changelog
+      href: news/index.html
     github:
       icon: fa-github
       aria-label: GitHub repository
@@ -100,4 +114,9 @@ articles:
 # Its URL was linked from the README and is likely indexed.
 redirects:
   - ["articles/partitions.html", "index.html"]
+  - ["LICENSE.html", "LICENSE-text.html"]
+  - ["dev/index.html", "index.html"]
+  - ["dev/articles/index.html", "articles/index.html"]
+  - ["dev/reference/index.html", "reference/index.html"]
+  - ["dev/news/index.html", "news/index.html"]
 
