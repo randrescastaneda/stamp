@@ -28,6 +28,7 @@
   --bs-tertiary-bg: var(--stamp-panel);
   --bs-emphasis-color: var(--stamp-ink);
   --bs-emphasis-color-rgb: 238, 243, 250;
+  --bs-primary-rgb: 174, 205, 242;
   --bs-link-color: var(--stamp-accent);
   --bs-link-color-rgb: 174, 205, 242;
   --bs-link-hover-color: #d5e6fb;
@@ -43,6 +44,16 @@
   --bs-navbar-active-color: var(--stamp-ink);
   --bs-navbar-brand-color: var(--stamp-ink);
   --bs-navbar-brand-hover-color: var(--stamp-accent);
+}
+
+[data-bs-theme="dark"] .navbar .dropdown-menu {
+  --bs-dropdown-link-active-color: var(--stamp-ink);
+  --bs-dropdown-link-active-bg: var(--stamp-icon);
+}
+
+[data-bs-theme="dark"] .navbar .form-control:focus {
+  border-color: var(--stamp-accent);
+  box-shadow: 0 0 0 .25rem rgba(var(--bs-primary-rgb), .25);
 }
 
 [data-bs-theme="dark"] main pre {
