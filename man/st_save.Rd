@@ -87,9 +87,14 @@ supplies the schema. This argument is also exact-name-only after \code{...}.}
 Invisibly, a new-save list with \code{path}, \code{metadata} and \code{version_id}.
 An unchanged save returns \code{path}, \code{skipped = TRUE}, \code{reason} and a validated
 retained \code{version_id}, with no receipt or descriptive metadata rewrite.
+Without a request or semantic schema, an unchanged object is saved again
+when no retained version matches current storage (for example after a save
+that stopped before its version was recorded), so the version is recorded.
 Request-aware and
 semantic-schema-enabled save failures propagate; the legacy write-error
 route may return NULL metadata/version_id rather than a successful save.
+That result then also has \code{error}, the message of the failure, whatever
+the value of \code{verbose}.
 }
 \description{
 Native RDS/QS2 saves record an original data.table's ordered key columns in

@@ -251,9 +251,14 @@ print.st_path <- function(x, ...) {
 #' @return Invisibly, a new-save list with `path`, `metadata` and `version_id`.
 #'   An unchanged save returns `path`, `skipped = TRUE`, `reason` and a validated
 #'   retained `version_id`, with no receipt or descriptive metadata rewrite.
+#'   Without a request or semantic schema, an unchanged object is saved again
+#'   when no retained version matches current storage (for example after a save
+#'   that stopped before its version was recorded), so the version is recorded.
 #'   Request-aware and
 #'   semantic-schema-enabled save failures propagate; the legacy write-error
 #'   route may return NULL metadata/version_id rather than a successful save.
+#'   That result then also has `error`, the message of the failure, whatever
+#'   the value of `verbose`.
 #' @examples
 #' local({
 #'   root <- tempfile("stamp-save-")
@@ -373,6 +378,7 @@ st_save <- function(
 
   # Write + sidecar + catalog under a best-effort file lock
   decision_error <- NULL
+  save_error <- NULL
   out <- tryCatch(
     .st_with_lock(storage_path, {
       # Change detection reads the live payload; serialize it with replacement.
@@ -404,14 +410,38 @@ st_save <- function(
                      fmt)) {
         dec <- list(save = TRUE, reason = "format_changed")
       }
+      # An unchanged object is skipped only when stamp can name the retained
+      # version that current storage belongs to. An earlier save may have
+      # stopped after it wrote the file and its sidecar and before it recorded
+      # the version: the content then looks unchanged, yet no version holds
+      # it. Record that version now; otherwise every later save of the same
+      # object would be skipped and then fail in the same way.
+      retained_pin <- NULL
+      if (!modern && !dec$save) {
+        retained_pin <- tryCatch(
+          .st_save_retained_pin(rel_path, versioning_alias),
+          error = function(e) NULL
+        )
+        if (is.null(retained_pin)) {
+          dec <- list(save = TRUE, reason = "unrecorded_version")
+          if (isTRUE(verbose)) {
+            cli::cli_inform(c(
+              "i" = "No retained version matches {.file {logical_path}}; saving it again to record one."
+            ))
+          }
+        }
+      }
       if (!dec$save) {
         if (isTRUE(verbose)) {
           cli::cli_inform(c(
             "v" = "Skip save (reason: {.field {dec$reason}}) for {.file {logical_path}}"
           ))
         }
-        list(path = logical_path, skipped = TRUE, reason = dec$reason,
-             version_id = .st_save_retained_pin(rel_path, versioning_alias))
+        list(
+          path = logical_path, skipped = TRUE, reason = dec$reason,
+          version_id = retained_pin %||%
+            .st_save_retained_pin(rel_path, versioning_alias)
+        )
       } else {
       # 1) Atomic artifact write (overwrite-in-place policy lives here)
       .st_write_atomic(
@@ -557,12 +587,20 @@ st_save <- function(
           "i" = "Returning fallback result (no metadata/version)."
         ))
       }
+      # The warning is shown only when verbose. Keep the reason in the result
+      # so that a quiet caller can still report why nothing was saved.
+      save_error <<- conditionMessage(e)
       NULL
     }
   )
 
   invisible(
-    out %||% list(path = logical_path, metadata = NULL, version_id = NULL)
+    out %||% list(
+      path       = logical_path,
+      metadata   = NULL,
+      version_id = NULL,
+      error      = save_error
+    )
   )
 }
 
