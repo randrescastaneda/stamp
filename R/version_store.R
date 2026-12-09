@@ -935,11 +935,20 @@ st_lineage <- function(path, depth = 1L, alias = NULL) {
   invisible(vdir)
 }
 
-# Move `from` to `to`, trying again after a short pause when the move fails.
-# A network share can refuse to rename a folder for a moment after files were
-# written into it. The last failure is raised when no attempt succeeds.
+# Move `from` to `to`, trying again after a pause when the move fails.
+# A network share can refuse to rename a folder while a file just written
+# into it is still open on the server (a virus scan of a large file, for
+# example). The pause doubles after each failed attempt, up to
+# `max_wait_seconds`: with the defaults the move is tried for about 47
+# seconds. The last failure is raised when no attempt succeeds.
 #' @keywords internal
-.st_move_with_retry <- function(from, to, attempts = 5L, wait_seconds = 0.5) {
+.st_move_with_retry <- function(
+  from,
+  to,
+  attempts         = 10L,
+  wait_seconds     = 0.5,
+  max_wait_seconds = 8
+) {
   for (attempt in seq_len(attempts)) {
     failure <- tryCatch(
       {
@@ -953,11 +962,18 @@ st_lineage <- function(path, depth = 1L, alias = NULL) {
       return(invisible(to))
     }
     if (attempt < attempts) {
-      Sys.sleep(wait_seconds)
+      Sys.sleep(.st_move_retry_wait(attempt, wait_seconds, max_wait_seconds))
     }
   }
 
   stop(failure)
+}
+
+# Seconds to wait after failed attempt number `attempt`: `wait_seconds`,
+# doubled after each attempt and never more than `max_wait_seconds`.
+#' @keywords internal
+.st_move_retry_wait <- function(attempt, wait_seconds, max_wait_seconds) {
+  min(wait_seconds * 2^(attempt - 1L), max_wait_seconds)
 }
 
 
