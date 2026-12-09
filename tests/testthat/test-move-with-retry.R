@@ -40,3 +40,19 @@ test_that("a folder move that keeps failing raises the last failure", {
   )
   expect_identical(calls, 3L)
 })
+
+test_that("the pause doubles after each failed move, up to the cap", {
+  waits <- vapply(
+    1:9,
+    .st_move_retry_wait,
+    numeric(1L),
+    wait_seconds     = 0.5,
+    max_wait_seconds = 8
+  )
+
+  expect_identical(waits, c(0.5, 1, 2, 4, 8, 8, 8, 8, 8))
+
+  # With the defaults a move is tried 10 times over about 47 seconds
+  expect_identical(formals(.st_move_with_retry)$attempts, 10L)
+  expect_identical(sum(waits), 47.5)
+})

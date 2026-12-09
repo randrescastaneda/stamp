@@ -7,6 +7,7 @@
 
 [![Codecov test
 coverage](https://codecov.io/gh/randrescastaneda/stamp/branch/master/graph/badge.svg)](https://app.codecov.io/gh/randrescastaneda/stamp?branch=master)
+[![Ask DeepWiki](man/figures/deepwiki-badge.svg)](https://deepwiki.com/randrescastaneda/stamp)
 <!-- badges: end -->
 
 Lightweight versioned artifact store for R with sidecar metadata and
