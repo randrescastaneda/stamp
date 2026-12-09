@@ -191,7 +191,11 @@ main pre {
   width: min(58%, 8.75rem);
   height: auto;
   margin: 0 auto;
-  /* Follow the outer edge of the hex sticker. */
+}
+
+/* Follow the sticker edge in both the hero and pkgdown page headers. */
+img.logo,
+.stamp-hero-art img {
   clip-path: polygon(
     50% 2.7%, 89.9% 26.65%, 89.9% 74.25%,
     50% 97.45%, 9.8% 74.25%, 9.8% 26.65%
