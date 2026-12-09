@@ -9,7 +9,7 @@ template:
     fg: "#172b24"
     primary: "#17624e"
     navbar-light-bg: "#f7f8f3"
-    navbar-dark-bg: "#151f1a"
+    navbar-dark-bg: "#172231"
     pkgdown-nav-height: 68px
 
 development:
