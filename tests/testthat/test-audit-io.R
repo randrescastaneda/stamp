@@ -97,6 +97,99 @@ test_that("failed save boundaries do not publish incomplete snapshot records", {
   }
 })
 
+test_that("a failed save keeps the reason in its result when not verbose", {
+  local_stamp_state()
+  local_st_opts(default_format = "rds", warn_missing_pk_on_load = FALSE)
+  root <- withr::local_tempdir()
+  st_init(root, verbose = FALSE)
+  local_audit_binding(".st_write_sidecar", function(...) {
+    stop("injected save failure")
+  })
+  failed <- expect_no_warning(st_save(11L, "payload.rds", verbose = FALSE))
+  expect_null(failed$version_id)
+  expect_null(failed$metadata)
+  expect_match(failed$error, "injected save failure", fixed = TRUE)
+})
+
+test_that("the next save records the version of a save that stopped half way", {
+  # A save can stop after the file and its sidecar are written and before the
+  # version is recorded. The same object then looks unchanged, and the save
+  # must record the missing version instead of skipping and failing.
+  for (earlier_version in c(TRUE, FALSE)) {
+    for (boundary in c(
+      ".st_write_atomic",
+      ".st_write_sidecar",
+      ".st_version_commit_files",
+      ".st_catalog_write"
+    )) {
+      local({
+        case <- paste(boundary, "earlier version:", earlier_version)
+        local_stamp_state()
+        local_st_opts(
+          default_format = "rds",
+          meta_format = "json",
+          versioning = "content",
+          retain_versions = Inf,
+          warn_missing_pk_on_load = FALSE
+        )
+        root <- withr::local_tempdir()
+        st_init(root, verbose = FALSE)
+        if (earlier_version) {
+          st_save(11L, "payload.rds", verbose = FALSE)
+        }
+        known_before <- nrow(st_versions("payload.rds"))
+
+        # The injected failure ends with this block.
+        local({
+          local_audit_binding(boundary, function(...) {
+            stop("injected save failure")
+          })
+          failed <- st_save(22L, "payload.rds", verbose = FALSE)
+          expect_null(failed$version_id, info = case)
+        })
+        expect_identical(
+          nrow(st_versions("payload.rds")),
+          known_before,
+          info = case
+        )
+
+        recorded <- st_save(22L, "payload.rds", verbose = FALSE)
+        expect_type(recorded$version_id, "character")
+        expect_null(recorded$error, info = case)
+        expect_identical(
+          st_latest("payload.rds"),
+          recorded$version_id,
+          info = case
+        )
+        expect_identical(
+          nrow(st_versions("payload.rds")),
+          known_before + 1L,
+          info = case
+        )
+        expect_identical(
+          st_load("payload.rds", verbose = FALSE),
+          22L,
+          info = case
+        )
+        expect_identical(
+          st_load_version("payload.rds", recorded$version_id, verbose = FALSE),
+          22L,
+          info = case
+        )
+
+        # Once recorded, the same object is skipped and names that version.
+        unchanged <- st_save(22L, "payload.rds", verbose = FALSE)
+        expect_true(unchanged$skipped, info = case)
+        expect_identical(
+          unchanged$version_id,
+          recorded$version_id,
+          info = case
+        )
+      })
+    }
+  }
+})
+
 test_that("committed history survives snapshot failure in a fresh reader process", {
   skip_if_not_installed("callr")
   local_stamp_state()
