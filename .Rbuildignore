@@ -29,3 +29,5 @@
 ^dev$
 ^.*\.Rcheck$
 ^.*\.tar\.gz$
+^AGENTS\.md$
+^CLAUDE\.md$
