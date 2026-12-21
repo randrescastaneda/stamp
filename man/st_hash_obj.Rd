@@ -4,51 +4,41 @@
 \alias{st_hash_obj}
 \title{Stable SipHash-1-3 of an R object}
 \usage{
-st_hash_obj(x)
+st_hash_obj(x, method = c("obj-v2", "obj-v1"))
 }
 \arguments{
 \item{x}{Any R object (data.frame, data.table, list, vector, etc.)}
+
+\item{method}{\code{"obj-v2"} for a hash independent of the R version for tabular
+data, or \code{"obj-v1"} for the original hash, which includes the R version.}
 }
 \value{
 Lowercase hex string (16 hex characters) from siphash13().
 }
 \description{
-Computes a stable hash of an R object by serializing it with
-\code{base::serialize(version = 3)} and hashing the resulting bytes via
-\code{secretbase::siphash13()}. The hash is stable across R sessions (given the
-same R version and object structure) and suitable for change detection.
+Hashes the object's serialized bytes with \code{secretbase::siphash13()}.
+Both methods sanitize the object and normalize the order of its attributes.
+The default method rebuilds vectors and standardizes character encoding
+before serialization, then excludes the header containing the R version.
 }
 \section{Attribute Normalization}{
 
-Before hashing, this function normalizes the order of object attributes to
-ensure consistent hashes even when operations (like \code{collapse::rowbind()} +
-\code{collapse::funique()}) leave attributes in different orders.
-
-The normalization reorders attributes to a canonical form:
-\enumerate{
-\item Priority attributes: names, row.names, class, .internal.selfref
-\item Other attributes: alphabetically sorted
-}
-
-This ensures that logically identical objects produce identical hashes
-regardless of their attribute creation history.
+Both methods put priority attributes (names, row.names, class, and
+.internal.selfref) first and sort the other attributes by name.
 }
 
 \section{Why This Matters}{
 
-Without normalization, two data.frames that are \code{identical()} can produce
-different hashes if their internal attributes are in different orders. This
-breaks change detection in stamp, causing false positives where objects are
-incorrectly flagged as changed.
+Two identical data frames can have attributes in different internal orders.
+Normalizing those orders prevents stamp from reporting a content change.
+The \code{"obj-v2"} method also rebuilds vectors and leaves out the 14-byte
+serialization header that contains the writer's R version.
 }
 
 \section{Performance}{
 
-\itemize{
-\item For small to medium objects: negligible overhead
-\item For large objects: creates a shallow copy (data is referenced, not duplicated)
-\item The normalization cost is typically < 1\% of total hashing time
-}
+Attribute normalization uses a shallow copy. The \code{"obj-v2"} method makes
+one extra copy of the data to rebuild the vectors before serialization.
 }
 
 \examples{

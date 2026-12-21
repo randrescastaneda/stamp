@@ -257,6 +257,7 @@
       version_id = character(),
       artifact_id = character(),
       content_hash = character(),
+      hash_method = character(),
       code_hash = character(),
       size_bytes = numeric(),
       created_at = character(),
@@ -278,7 +279,7 @@
 #'
 #' @return A list with elements `artifacts` and `versions`.
 #' @keywords internal
-.st_catalog_read <- function(alias = NULL) {
+.st_catalog_read <- function(alias = NULL, default_hash_method = TRUE) {
   p <- .st_catalog_path(alias = alias)
   cat <- if (fs::file_exists(p)) .st_read_qs2(p) else .st_catalog_empty()
   # Coerce to data.table invariant if loaded catalog used older data.frame layout
@@ -287,6 +288,11 @@
   }
   if (!is.data.table(cat$versions)) {
     cat$versions <- as.data.table(cat$versions)
+  }
+  if (default_hash_method) {
+    methods <- cat$versions[["hash_method"]] %||%
+      rep(NA_character_, nrow(cat$versions))
+    cat$versions$hash_method <- .st_recorded_hash_method(methods)
   }
   if (is.null(cat$parents_index)) {
     cat$parents_index <- as.data.table(.st_catalog_empty()$parents_index)
@@ -326,6 +332,8 @@
 #'   \item{version_id}{Character version identifier.}
 #'   \item{artifact_id}{Character artifact identifier (hashed).}
 #'   \item{content_hash}{Character content hash for the version (may be NA).}
+#'   \item{hash_method}{Content hash method. Defaults to `"obj-v1"` for older
+#'     records without a method.}
 #'   \item{code_hash}{Character code hash for the version (may be NA).}
 #'   \item{size_bytes}{Numeric size of the stored artifact in bytes.}
 #'   \item{created_at}{Character ISO8601 timestamp when the version was recorded.}
@@ -712,8 +720,11 @@ st_load_version <- function(
   if (isTRUE(st_opts("verify_on_load", .get = TRUE)) &&
       is.character(meta$content_hash) && length(meta$content_hash) == 1L &&
       !is.na(meta$content_hash) && nzchar(meta$content_hash)) {
-    now <- tryCatch(st_hash_obj(res), error = function(e) NA_character_)
-    if (!is.na(now) && !identical(now, meta$content_hash) && isTRUE(verbose)) {
+    matches <- tryCatch(
+      .st_recorded_hash_matches(res, meta),
+      error = function(e) NA
+    )
+    if (identical(matches, FALSE) && isTRUE(verbose)) {
       cli::cli_warn("Loaded object hash mismatch for historical version {.field {version_id}} (content hash differs from sidecar).")
     }
   }
@@ -1055,6 +1066,7 @@ st_lineage <- function(path, depth = 1L, alias = NULL) {
 #' @param format Character format name (e.g. "rds", "qs2").
 #' @param size_bytes Numeric size of the artifact in bytes.
 #' @param content_hash Character content hash of the artifact.
+#' @param hash_method Method used to compute the supplied content hash.
 #' @param code_hash Character code hash (if available).
 #' @param created_at Character ISO8601 timestamp of creation.
 #' @param sidecar_format Character sidecar format present ("json", "qs2", "both", "none").
@@ -1072,14 +1084,16 @@ st_lineage <- function(path, depth = 1L, alias = NULL) {
   sidecar_format,
   alias = NULL,
   parents = NULL,
-  commit_files = NULL
+  commit_files = NULL,
+  hash_method = NULL
 ) {
   catalog_path <- .st_catalog_path(alias = alias)
   lock_path <- fs::path(fs::path_dir(catalog_path), "catalog.lock")
   vid <- NULL
 
   .st_with_lock(lock_path, {
-    cat <- .st_catalog_read(alias = alias)
+    # Keep legacy methods implicit in rows that are already on disk.
+    cat <- .st_catalog_read(alias = alias, default_hash_method = FALSE)
 
     # The identifier depends on what the catalog already records for this
     # artifact, so it is resolved under the lock, on the catalog just read.
@@ -1120,6 +1134,7 @@ st_lineage <- function(path, depth = 1L, alias = NULL) {
       version_id = vid,
       artifact_id = aid,
       content_hash = content_hash %||% NA_character_,
+      hash_method = .st_recorded_hash_method(hash_method),
       code_hash = code_hash %||% NA_character_,
       size_bytes = as.numeric(size_bytes),
       created_at = as.character(created_at),
@@ -1653,6 +1668,8 @@ st_is_stale <- function(path, alias = NULL, request = NULL) {
 #'   \item{path}{Absolute path to the artifact file.}
 #'   \item{version_id}{Latest version identifier for this artifact.}
 #'   \item{content_hash}{Content hash of the latest version (may be `NA`).}
+#'   \item{hash_method}{Content hash method. Defaults to `"obj-v1"` for older
+#'     records without a method.}
 #'   \item{code_hash}{Code hash of the latest version (may be `NA`).}
 #'   \item{size_bytes}{Size in bytes of the latest version artifact.}
 #'   \item{created_at}{ISO8601 timestamp when the latest version was recorded.}
@@ -1702,6 +1719,7 @@ st_catalog_query <- function(alias = NULL) {
       path         = character(),
       version_id   = character(),
       content_hash = character(),
+      hash_method  = character(),
       code_hash    = character(),
       size_bytes   = numeric(),
       created_at   = character()
@@ -1720,7 +1738,10 @@ st_catalog_query <- function(alias = NULL) {
       list(path = i.path),
       .SD
     ),
-    .SDcols = c("version_id", "content_hash", "code_hash", "size_bytes", "created_at")
+    .SDcols = c(
+      "version_id", "content_hash", "hash_method", "code_hash", "size_bytes",
+      "created_at"
+    )
   ]
 
   # Integrity check: every artifact must resolve to a version row.

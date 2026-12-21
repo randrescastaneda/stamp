@@ -229,35 +229,28 @@ st_sanitize_for_hash <- function(x) {
 
 #' Stable SipHash-1-3 of an R object
 #'
-#' Computes a stable hash of an R object by serializing it with
-#' `base::serialize(version = 3)` and hashing the resulting bytes via
-#' `secretbase::siphash13()`. The hash is stable across R sessions (given the
-#' same R version and object structure) and suitable for change detection.
+#' Hashes the object's serialized bytes with `secretbase::siphash13()`.
+#' Both methods sanitize the object and normalize the order of its attributes.
+#' The default method rebuilds vectors and standardizes character encoding
+#' before serialization, then excludes the header containing the R version.
 #'
 #' @section Attribute Normalization:
-#' Before hashing, this function normalizes the order of object attributes to
-#' ensure consistent hashes even when operations (like `collapse::rowbind()` +
-#' `collapse::funique()`) leave attributes in different orders.
-#'
-#' The normalization reorders attributes to a canonical form:
-#' 1. Priority attributes: names, row.names, class, .internal.selfref
-#' 2. Other attributes: alphabetically sorted
-#'
-#' This ensures that logically identical objects produce identical hashes
-#' regardless of their attribute creation history.
+#' Both methods put priority attributes (names, row.names, class, and
+#' .internal.selfref) first and sort the other attributes by name.
 #'
 #' @section Why This Matters:
-#' Without normalization, two data.frames that are `identical()` can produce
-#' different hashes if their internal attributes are in different orders. This
-#' breaks change detection in stamp, causing false positives where objects are
-#' incorrectly flagged as changed.
+#' Two identical data frames can have attributes in different internal orders.
+#' Normalizing those orders prevents stamp from reporting a content change.
+#' The `"obj-v2"` method also rebuilds vectors and leaves out the 14-byte
+#' serialization header that contains the writer's R version.
 #'
 #' @section Performance:
-#' - For small to medium objects: negligible overhead
-#' - For large objects: creates a shallow copy (data is referenced, not duplicated)
-#' - The normalization cost is typically < 1% of total hashing time
+#' Attribute normalization uses a shallow copy. The `"obj-v2"` method makes
+#' one extra copy of the data to rebuild the vectors before serialization.
 #'
 #' @param x Any R object (data.frame, data.table, list, vector, etc.)
+#' @param method `"obj-v2"` for a hash independent of the R version for tabular
+#'   data, or `"obj-v1"` for the original hash, which includes the R version.
 #' @return Lowercase hex string (16 hex characters) from siphash13().
 #'
 #' @export
@@ -266,16 +259,82 @@ st_sanitize_for_hash <- function(x) {
 #' x <- data.frame(id = 1:3, value = letters[1:3])
 #' st_hash_obj(x)
 #' identical(st_hash_obj(x), st_hash_obj(x))
-st_hash_obj <- function(x) {
-  # 1) Sanitize (content-only for tabular data); skip if already sanitized
+st_hash_obj <- function(x, method = c("obj-v2", "obj-v1")) {
+  method <- match.arg(method)
   x_clean <- st_sanitize_for_hash(x)
-
-  # 2) Canonicalize attribute order
   x_norm <- st_normalize_attrs(x_clean)
 
-  # 3) Serialize + SipHash
-  raw <- serialize(x_norm, connection = NULL, version = 3)
-  secretbase::siphash13(raw)
+  if (method == "obj-v1") {
+    raw <- serialize(x_norm, connection = NULL, version = 3)
+    return(secretbase::siphash13(raw))
+  }
+
+  # Version 2 writes compact vectors as ordinary values. Its 14-byte header
+  # includes the writer's R version, so hash only the bytes after the header.
+  rebuilt <- .st_rebuild_hash_vectors(x_norm)
+  raw <- serialize(rebuilt, connection = NULL, version = 2)
+  secretbase::siphash13(raw[-seq_len(14L)])
+}
+
+#' Check whether an object matches a content hash
+#'
+#' Compares a saved content hash with the hash of an R object. When the saved
+#' method is known, supply it to check only that method.
+#'
+#' @param x An R object to hash.
+#' @param hash A saved content hash from [st_hash_obj()].
+#' @param method The saved method, `"obj-v2"` or `"obj-v1"`. If `NULL`, try
+#'   `"obj-v2"` first and then `"obj-v1"`. Both are 64-bit hashes computed
+#'   from different byte streams.
+#' @return A logical value indicating whether the hash matches.
+#' @export
+#' @examples
+#' x <- data.frame(id = 1:3)
+#' st_hash_matches(x, st_hash_obj(x, "obj-v1"))
+st_hash_matches <- function(x, hash, method = NULL) {
+  if (!is.null(method)) {
+    return(identical(st_hash_obj(x, method), hash))
+  }
+  identical(st_hash_obj(x, "obj-v2"), hash) ||
+    identical(st_hash_obj(x, "obj-v1"), hash)
+}
+
+.st_recorded_hash_method <- function(method) {
+  method <- method %||% "obj-v1"
+  method[is.na(method) | method == ""] <- "obj-v1"
+  method
+}
+
+.st_recorded_hash_matches <- function(x, record) {
+  st_hash_matches(
+    x,
+    record[["content_hash"]],
+    method = .st_recorded_hash_method(record[["hash_method"]])
+  )
+}
+
+.st_rebuild_hash_vectors <- function(x) {
+  if (!(is.atomic(x) || typeof(x) %in% c("list", "expression")) ||
+      is.null(x) || isS4(x)) {
+    return(x)
+  }
+
+  attrs <- attributes(x)
+  attributes(x) <- NULL
+  type <- typeof(x)
+  rebuilt <- vector(type, length(x))
+
+  # Allocate at the final size so R 4.5 cannot serialize a growth marker.
+  if (type %in% c("list", "expression")) {
+    rebuilt[] <- lapply(x, .st_rebuild_hash_vectors)
+  } else if (type == "character") {
+    rebuilt[] <- enc2utf8(x)
+  } else {
+    rebuilt[] <- x
+  }
+
+  attributes(rebuilt) <- lapply(attrs, .st_rebuild_hash_vectors)
+  rebuilt
 }
 
 #' Stable SipHash-1-3 of code
@@ -563,9 +622,7 @@ st_changed <- function(
   det <- list(content_changed = NA, code_changed = NA, file_changed = NA)
 
   if (!missing(x)) {
-    ch_old <- meta$content_hash %||% NA_character_
-    ch_new <- st_hash_obj(x)
-    det$content_changed <- !identical(ch_old, ch_new)
+    det$content_changed <- !.st_recorded_hash_matches(x, meta)
     fmt <- meta$format %||% .st_guess_format(norm$logical_path) %||%
       st_opts("default_format", .get = TRUE)
     if (is.character(fmt) && length(fmt) == 1L && !is.na(fmt) &&

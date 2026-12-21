@@ -365,6 +365,7 @@
   }
   meta <- st_read_sidecar(norm$rel_path, alias = norm$alias,
     version_id = version_id)
+  hash_method <- .st_recorded_hash_method(meta[["hash_method"]])
   if (!is.list(meta) || !.st_same_artifact_location(meta$path, norm) ||
       !.st_proof_string(meta$format) ||
       !rlang::env_has(.st_formats_env, meta$format) ||
@@ -372,6 +373,7 @@
         !identical(meta$format, as.character(art$format[[1L]]))) ||
       !.st_proof_string(meta$content_hash) ||
       !identical(meta$content_hash, as.character(row$content_hash[[1L]])) ||
+      !identical(hash_method, row$hash_method[[1L]]) ||
       !identical(as.numeric(meta$size_bytes), as.numeric(file.info(bytes)$size)) ||
       !identical(as.numeric(row$size_bytes[[1L]]), as.numeric(meta$size_bytes))) {
     rlang::abort("Pinned metadata and catalog disagree.")
@@ -409,7 +411,8 @@
     semantic_schema = semantic$schema, semantic = semantic$values,
     metadata_checksum = secretbase::siphash13(serialize(
       sidecar_hashes,
-      NULL, version = 2L)), metadata_algorithm = "siphash13")
+      NULL, version = 2L)), metadata_algorithm = "siphash13",
+    hash_method = hash_method)
   pin <- list(norm = norm, metadata = meta, output = output,
     sidecars = sidecar_hashes)
   if (require_checksum && !is.null(.context)) .context$pins[[key]] <- pin
@@ -494,6 +497,9 @@
       record$output["semantic_schema"] <-
         list(.st_proof_decode(record$output$semantic_schema))
       record$output$semantic <- .st_proof_decode(record$output$semantic)
+      record$output$hash_method <- .st_recorded_hash_method(
+        record$output[["hash_method"]]
+      )
     }
   } else {
     record$request <- .st_proof_encode(record$request)

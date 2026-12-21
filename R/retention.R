@@ -116,7 +116,7 @@ st_prune_versions <- function(
   result <- .st_with_lock(lock_path, {
     # Validate the whole alias before a path filter can hide a dependent receipt.
     protected_pins <- .st_execution_protected(alias)
-    cat <- .st_catalog_read(alias) # already data.table invariant
+    cat <- .st_catalog_read(alias, default_hash_method = FALSE)
     catalog_all <- cat
 
     # Schema guards

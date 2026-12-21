@@ -16,6 +16,8 @@ A \code{data.frame} or \code{data.table} with columns:
 \item{version_id}{Character version identifier.}
 \item{artifact_id}{Character artifact identifier (hashed).}
 \item{content_hash}{Character content hash for the version (may be NA).}
+\item{hash_method}{Content hash method. Defaults to \code{"obj-v1"} for older
+records without a method.}
 \item{code_hash}{Character code hash for the version (may be NA).}
 \item{size_bytes}{Numeric size of the stored artifact in bytes.}
 \item{created_at}{Character ISO8601 timestamp when the version was recorded.}

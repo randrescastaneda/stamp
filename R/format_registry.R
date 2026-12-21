@@ -242,7 +242,8 @@ st_formats <- function() {
 .st_metadata_names <- function(x) {
   reserved <- c(
     "path", "format", "created_at", "size_bytes", "content_hash",
-    "code_hash", "file_hash", "code_label", "parents", "attrs", "pk",
+    "hash_method", "code_hash", "file_hash", "code_label", "parents", "attrs",
+    "pk",
     "domain", "version_id", "receipt_id", "outcome_id", "request_id",
     "request", "semantic_schema", "semantic", "execution"
   )

@@ -1,7 +1,7 @@
 test_that("NULL and empty objects have deterministic distinct object hashes", {
   expect_null(stamp:::st_sanitize_for_hash(NULL))
   expect_identical(st_hash_obj(NULL),
-    secretbase::siphash13(serialize(NULL, NULL, version = 3)))
+    secretbase::siphash13(serialize(NULL, NULL, version = 2)[-seq_len(14L)]))
   objects <- list(NULL, integer(), numeric(), character(), list(), data.frame())
   hashes <- vapply(objects, st_hash_obj, character(1))
   expect_length(unique(hashes), length(objects))
@@ -22,7 +22,7 @@ test_that("sanitizer output matches an independently constructed stored frame", 
   sanitized <- stamp:::st_sanitize_for_hash(original)
   expect_equal(sanitized, expected)
   expect_identical(st_hash_obj(original),
-    secretbase::siphash13(serialize(expected, NULL, version = 3)))
+    secretbase::siphash13(serialize(expected, NULL, version = 2)[-seq_len(14L)]))
   expect_identical(rownames(original), c("west", "east"))
   expect_null(attr(original, "stamp_sanitized"))
   expect_identical(stamp:::st_sanitize_for_hash(sanitized), sanitized)

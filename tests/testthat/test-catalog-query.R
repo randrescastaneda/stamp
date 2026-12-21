@@ -15,6 +15,7 @@ test_that("empty alias returns zero-row data.table with correct schema", {
       "path",
       "version_id",
       "content_hash",
+      "hash_method",
       "code_hash",
       "size_bytes",
       "created_at"
@@ -49,6 +50,7 @@ test_that("three distinct artifacts each yield exactly one row", {
       "path",
       "version_id",
       "content_hash",
+      "hash_method",
       "code_hash",
       "size_bytes",
       "created_at"

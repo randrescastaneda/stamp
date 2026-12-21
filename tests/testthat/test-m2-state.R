@@ -40,6 +40,8 @@ test_that("M2 adds only the two approved public execution interfaces", {
   expected <- c("st_add_pk", "st_alias_get", "st_alias_list", "st_builders",
     "st_catalog_query", "st_changed", "st_changed_reason", "st_children",
     "st_clear_builders", "st_filter", "st_formats", "st_get_pk", "st_hash_obj",
+    # Added by the R-version-free hash plan (2026-12-19, approved 2026-12-21)
+    "st_hash_matches",
     "st_info", "st_init", "st_inspect_pk", "st_is_stale", "st_latest",
     "st_lineage", "st_load", "st_load_version", "st_opts", "st_opts_get",
     "st_opts_reset", "st_pk", "st_plan_rebuild", "st_prune_versions",

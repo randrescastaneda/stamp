@@ -476,13 +476,15 @@ st_save <- function(
       )
 
       # 2) Assemble sidecar metadata (needs size/file hash after the move)
+      hash_method <- "obj-v2"
       meta <- c(
         list(
           path = as.character(logical_path), # Store logical path in metadata
           format = fmt,
           created_at = .st_now_utc(),
           size_bytes = unname(fs::file_info(storage_path)$size),
-          content_hash = st_hash_obj(x_sanitized),
+          content_hash = st_hash_obj(x_sanitized, method = hash_method),
+          hash_method = hash_method,
           code_hash = if (
             isTRUE(st_opts("code_hash", .get = TRUE)) && !is.null(code)
           ) {
@@ -500,7 +502,7 @@ st_save <- function(
           parents = parents %||% list(),
           attrs = attrs
         ),
-        metadata[names(metadata) != "attrs"]
+        metadata[!names(metadata) %in% c("attrs", "hash_method")]
       )
       if (modern && !is.null(semantic$schema)) {
         meta$semantic <- list(
@@ -542,6 +544,7 @@ st_save <- function(
         format = fmt,
         size_bytes = meta$size_bytes,
         content_hash = meta$content_hash,
+        hash_method = meta$hash_method,
         code_hash = meta$code_hash,
         created_at = meta$created_at,
         sidecar_format = .st_sidecar_present(
@@ -760,8 +763,11 @@ st_load <- function(
         length(meta$content_hash) == 1L && !is.na(meta$content_hash) &&
         nzchar(meta$content_hash)
     ) {
-      h_now <- tryCatch(st_hash_obj(res), error = function(e) NA_character_)
-      if (!is.na(h_now) && !identical(h_now, meta$content_hash)) {
+      matches <- tryCatch(
+        .st_recorded_hash_matches(res, meta),
+        error = function(e) NA
+      )
+      if (identical(matches, FALSE)) {
         if (isTRUE(verbose)) {
           cli::cli_warn(
             "Loaded object hash mismatch for {.file {norm$logical_path}} (content hash differs from sidecar)."

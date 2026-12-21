@@ -15,6 +15,8 @@ A \code{data.table} with one row per artifact and columns:
 \item{path}{Absolute path to the artifact file.}
 \item{version_id}{Latest version identifier for this artifact.}
 \item{content_hash}{Content hash of the latest version (may be \code{NA}).}
+\item{hash_method}{Content hash method. Defaults to \code{"obj-v1"} for older
+records without a method.}
 \item{code_hash}{Code hash of the latest version (may be \code{NA}).}
 \item{size_bytes}{Size in bytes of the latest version artifact.}
 \item{created_at}{ISO8601 timestamp when the latest version was recorded.}

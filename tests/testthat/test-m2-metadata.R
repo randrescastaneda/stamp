@@ -491,7 +491,8 @@ for (mode in c("json", "qs2", "both")) {
       store <- m2_metadata_store(meta_mode)
       reserved <- c(
         "path", "format", "created_at", "size_bytes", "content_hash",
-        "code_hash", "file_hash", "code_label", "parents", "attrs", "pk",
+        "hash_method", "code_hash", "file_hash", "code_label", "parents",
+        "attrs", "pk",
         "domain", "version_id", "receipt_id", "outcome_id", "request_id",
         "request", "semantic_schema", "semantic", "execution"
       )

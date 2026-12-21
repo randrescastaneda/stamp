@@ -49,8 +49,12 @@ test_that("native NULL replacements round-trip and preserve historical values", 
         payload <- stamp:::.st_artifact_path(file)
         raw_object <- if (format == "rds") readRDS(payload) else qs2::qs_read(payload)
         expect_identical(raw_object, NULL)
+        # obj-v2: format-2 bytes without the 14-byte header (R version).
         expect_identical(st_read_sidecar(file)$content_hash,
-                         secretbase::siphash13(serialize(NULL, NULL, version = 3)))
+                         secretbase::siphash13(
+                           serialize(NULL, NULL, version = 2)[-seq_len(14L)]
+                         ))
+        expect_identical(st_read_sidecar(file)$hash_method, "obj-v2")
         expect_identical(st_load_version(file, first$version_id, verbose = FALSE), 11L)
         expect_identical(st_load_version(file, saved_null$version_id,
                                          verbose = FALSE), NULL)
@@ -138,9 +142,9 @@ test_that("omitted forwarding never evaluates the object digest", {
   st_save(11L, "value.rds", verbose = FALSE)
   calls <- 0L
   original <- st_hash_obj
-  local_audit_binding("st_hash_obj", function(x) {
+  local_audit_binding("st_hash_obj", function(x, ...) {
     calls <<- calls + 1L
-    original(x)
+    original(x, ...)
   })
   expect_false(st_changed("value.rds")$changed)
   expect_identical(st_changed_reason("value.rds"), "no_change")
