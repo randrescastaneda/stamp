@@ -897,7 +897,14 @@ st_plan_rebuild <- function(
   out$request <- I(list())
   decisions <- vector("list", length(requests))
   parent_versions <- list()
+  # Pin identities omit the alias. Keep checks separate for each store.
+  contexts <- list()
   for (i in selected) {
+    alias <- graph$norms[[i]]$alias
+    if (is.null(contexts[[alias]])) {
+      contexts[[alias]] <- .st_execution_context()
+    }
+    context <- contexts[[alias]]
     request <- requests[[i]]
     failed <- FALSE
     pending <- character()
@@ -926,7 +933,7 @@ st_plan_rebuild <- function(
         }
       }
     }
-    decision <- .st_execution_decide(request, graph$norms[[i]]$alias, pending)
+    decision <- .st_execution_decide(request, alias, pending, .context = context)
     if (
       failed &&
         !decision$reason %in%
@@ -955,7 +962,7 @@ st_plan_rebuild <- function(
     out <- rbind(out, row)
     for (path in graph$parents[[i]]) {
       parent_versions[[path]] <- tryCatch(
-        st_latest(path, alias = graph$norms[[i]]$alias),
+        .st_latest(path, alias, .st_execution_catalog(alias, context)),
         error = function(e) NA_character_
       )
     }

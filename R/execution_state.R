@@ -169,8 +169,9 @@
   failure[c("class", "message")]
 }
 
-# Selection is read-only. Its validation context never escapes this call.
-.st_execution_decide <- function(request, alias = NULL, pending = character()) {
+# Only a read-only plan shares checks across decisions.
+.st_execution_decide <- function(request, alias = NULL, pending = character(),
+                                 .context = NULL) {
   out <- list(decision = "blocked", reason = "invalid_request",
     request = request, request_id = NA_character_, receipt_id = NA_character_,
     outcome_id = NA_character_, version_id = NA_character_,
@@ -185,11 +186,12 @@
     canonical <- TRUE
     out$request <- request
     norm <- .st_execution_path(request$path, alias)
-    context <- .st_execution_context()
+    context <- .context %||% .st_execution_context()
     deferred <- any(vapply(request$parents,
       function(parent) is.null(parent$version_id), logical(1L)))
     if (!deferred) out$request_id <- .st_request_id(request)
-    out$latest_version_before <- st_latest(request$path, alias)
+    catalog <- .st_execution_catalog(alias, context)
+    out$latest_version_before <- .st_latest(request$path, alias, catalog)
     for (parent in request$parents) {
       if (is.null(parent$version_id)) {
         if (!parent$path %in% pending) {
@@ -199,7 +201,7 @@
       }
       pnorm <- .st_execution_path(parent$path, alias)
       if (!fs::file_exists(pnorm$storage_path) ||
-          is.na(st_latest(parent$path, alias = alias))) {
+          is.na(.st_latest(parent$path, alias, catalog))) {
         .st_request_abort("missing_parent", "Parent output is unavailable.")
       }
       pin <- .st_execution_validate_pin(parent$path, parent$version_id,
@@ -212,9 +214,9 @@
         .st_request_abort("failed_parent", "Parent has a governing failure.")
       }
       current <- .st_execution_validate_pin(parent$path,
-        st_latest(parent$path, alias), alias, require_checksum = TRUE,
+        .st_latest(parent$path, alias, catalog), alias, require_checksum = TRUE,
         .context = context)
-      if (!.st_execution_current(current)) {
+      if (!.st_execution_current(current, context)) {
         .st_request_abort("invalid_state", "Current parent proof is invalid.")
       }
     }
@@ -241,11 +243,12 @@
       for (ext in names(pin$sidecars)) {
         file <- .st_sidecar_path(norm$rel_path, ext, alias)
         if (!fs::file_exists(file) ||
-            !identical(st_hash_file(file), unname(pin$sidecars[[ext]]))) {
+            !identical(.st_execution_hash(file, context),
+              unname(pin$sidecars[[ext]]))) {
           .st_request_abort("invalid_state", "Current sidecar proof is invalid.")
         }
       }
-      if (present && !.st_execution_current(pin)) {
+      if (present && !.st_execution_current(pin, context)) {
         .st_request_abort("invalid_state", "Current output proof is invalid.")
       }
       if (.st_sidecar_is_modern(pin$metadata)) {
@@ -338,11 +341,12 @@
   norm <- .st_execution_path(path, alias)
   if (!.st_proof_string(version_id)) rlang::abort("Missing snapshot pin.")
   key <- paste(norm$logical_path, version_id, sep = "\n")
-  if (require_checksum && !is.null(.context) &&
+  # Only pins validated against a saved checksum enter this context.
+  if (!is.null(.context) &&
       exists(key, envir = .context$pins, inherits = FALSE)) {
     return(.context$pins[[key]])
   }
-  catalog <- .st_catalog_read(alias = norm$alias)
+  catalog <- .st_execution_catalog(norm$alias, .context)
   aid <- .st_artifact_id(norm$logical_path, alias = norm$alias,
     catalog = catalog)
   requested_id <- version_id
@@ -363,8 +367,7 @@
   if (!length(extensions) || !all(fs::file_exists(sidecars))) {
     rlang::abort("Required pinned sidecar is missing.")
   }
-  meta <- st_read_sidecar(norm$rel_path, alias = norm$alias,
-    version_id = version_id)
+  meta <- .st_read_sidecar(norm$rel_path, norm$alias, version_id, catalog)
   if (!is.list(meta) || !.st_same_artifact_location(meta$path, norm) ||
       !.st_proof_string(meta$format) ||
       !rlang::env_has(.st_formats_env, meta$format) ||
@@ -379,7 +382,7 @@
   if (require_checksum && !.st_proof_string(meta$file_hash)) {
     rlang::abort("Certified snapshot requires a persisted byte checksum.")
   }
-  checksum <- st_hash_file(bytes)
+  checksum <- .st_execution_hash(bytes, .context)
   if (.st_proof_string(meta$file_hash) &&
       !identical(meta$file_hash, checksum)) {
     rlang::abort("Snapshot bytes disagree with the saved checksum.")
@@ -401,7 +404,8 @@
     if (!typed_semantic) list() else
       .st_proof_decode(meta$semantic$values)
   )
-  sidecar_hashes <- vapply(sidecars, st_hash_file, character(1L))
+  sidecar_hashes <- vapply(sidecars, .st_execution_hash, character(1L),
+    .context = .context)
   names(sidecar_hashes) <- extensions
   output <- list(version_id = version_id, format = meta$format,
     content_hash = meta$content_hash, content_algorithm = "siphash13",
@@ -416,30 +420,50 @@
   return(pin)
 }
 
-.st_execution_current <- function(pin) {
+.st_execution_current <- function(pin, .context = NULL) {
   norm <- pin$norm
   if (!fs::file_exists(norm$storage_path) ||
-      !identical(st_hash_file(norm$storage_path), pin$output$byte_checksum)) {
+      !identical(.st_execution_hash(norm$storage_path, .context),
+        pin$output$byte_checksum)) {
     return(FALSE)
   }
   for (ext in names(pin$sidecars)) {
     file <- .st_sidecar_path(norm$rel_path, ext, alias = norm$alias)
     if (!fs::file_exists(file) ||
-        !identical(st_hash_file(file), unname(pin$sidecars[[ext]]))) {
+        !identical(.st_execution_hash(file, .context),
+          unname(pin$sidecars[[ext]]))) {
       return(FALSE)
     }
   }
   return(TRUE)
 }
 
-# A retained output also depends on its original immutable snapshot parents,
-# which can differ from the effective parents in a newer execution receipt.
 .st_execution_context <- function() {
   list(active = new.env(parent = emptyenv()),
     completed = new.env(parent = emptyenv()),
-    pins = new.env(parent = emptyenv()))
+    pins = new.env(parent = emptyenv()),
+    catalogs = new.env(parent = emptyenv()),
+    hashes = new.env(parent = emptyenv()))
 }
 
+.st_execution_catalog <- function(alias, .context = NULL) {
+  if (is.null(.context)) return(.st_catalog_read(alias = alias))
+  if (is.null(.context$catalogs[[alias]])) {
+    .context$catalogs[[alias]] <- .st_catalog_read(alias = alias)
+  }
+  .context$catalogs[[alias]]
+}
+
+.st_execution_hash <- function(path, .context = NULL) {
+  if (is.null(.context)) return(st_hash_file(path))
+  if (is.null(.context$hashes[[path]])) {
+    .context$hashes[[path]] <- st_hash_file(path)
+  }
+  .context$hashes[[path]]
+}
+
+# A retained output also depends on its original immutable snapshot parents,
+# which can differ from the effective parents in a newer execution receipt.
 .st_execution_dependencies <- function(pin, alias = NULL, .context = NULL) {
   if (is.null(.context)) .context <- .st_execution_context()
   key <- paste(pin$norm$logical_path, pin$output$version_id, sep = "\n")
@@ -554,7 +578,8 @@
   records <- lapply(markers, function(marker) {
     file <- fs::path(fs::path_dir(marker), "receipt.json")
     if (!fs::file_exists(file) ||
-        !identical(readLines(marker, warn = FALSE), st_hash_file(file))) {
+        !identical(readLines(marker, warn = FALSE),
+          .st_execution_hash(file, .context))) {
       rlang::abort("Committed receipt checksum is invalid.")
     }
     record <- .st_execution_record_wire(

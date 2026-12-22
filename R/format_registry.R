@@ -478,6 +478,10 @@ st_formats <- function() {
 #' })
 #' @export
 st_read_sidecar <- function(rel_path, alias = NULL, version_id = NULL) {
+  .st_read_sidecar(rel_path, alias, version_id)
+}
+
+.st_read_sidecar <- function(rel_path, alias, version_id, catalog = NULL) {
   rel_path <- as.character(rel_path)
 
   # If the path appears to be absolute, normalize it to relative path + alias
@@ -502,7 +506,7 @@ st_read_sidecar <- function(rel_path, alias = NULL, version_id = NULL) {
         is.na(version_id) || !nzchar(version_id)) {
       cli::cli_abort("An exact nonempty version ID is required.")
     }
-    versions <- st_versions(rel_path, alias = alias)
+    versions <- .st_versions(rel_path, alias, catalog)
     requested_id <- version_id
     row <- versions[which(versions$version_id == requested_id), ]
     if (nrow(row) != 1L) {

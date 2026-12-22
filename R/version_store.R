@@ -352,6 +352,10 @@
 #' })
 #' @export
 st_versions <- function(path, alias = NULL) {
+  .st_versions(path, alias)
+}
+
+.st_versions <- function(path, alias, catalog = NULL) {
   # Normalize to get logical_path for artifact_id computation
   # Don't auto-switch: we want to query the specified alias's catalog
   norm <- .st_normalize_user_path(
@@ -363,7 +367,7 @@ st_versions <- function(path, alias = NULL) {
   logical_path <- norm$logical_path
   versioning_alias <- norm$alias
 
-  cat <- .st_catalog_read(alias = versioning_alias)
+  cat <- catalog %||% .st_catalog_read(alias = versioning_alias)
   aid <- .st_artifact_id(logical_path, alias = versioning_alias, catalog = cat)
   ver <- cat$versions
 
@@ -386,6 +390,7 @@ st_versions <- function(path, alias = NULL) {
     )
   }
 
+  # Subset first so coercion and sorting only modify the selected copy.
   out <- ver[which(ver$artifact_id == aid)]
   if (nrow(out) == 0L) {
     return(out)
@@ -451,9 +456,13 @@ st_versions <- function(path, alias = NULL) {
 #' })
 #' @export
 st_latest <- function(path, alias = NULL) {
+  .st_latest(path, alias)
+}
+
+.st_latest <- function(path, alias, catalog = NULL) {
   # Derive latest from the versions table ordering to avoid relying on
   # artifacts.latest_version_id, which may be stale if a prior write failed.
-  vers <- st_versions(path, alias = alias)
+  vers <- .st_versions(path, alias, catalog)
   if (nrow(vers) == 0L) {
     return(NA_character_)
   }

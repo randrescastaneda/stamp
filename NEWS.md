@@ -1,5 +1,9 @@
 # stamp (development version)
 
+* When given requests, `st_plan_rebuild()` now reads each store's version
+  list once and checks each data file's contents once per plan. This saves
+  repeated reads on network drives. `st_rebuild()` still checks each file
+  again before deciding whether to rebuild it.
 * `st_save()` without a request or semantic schema now records the missing
   version when an earlier save stopped after writing the file and before
   recording its version. Before, every later save of the same object was
