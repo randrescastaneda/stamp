@@ -237,3 +237,28 @@ test_that("a check without a saved checksum cannot certify a parent", {
   expect_identical(plan$decision, c("run", "blocked"))
   expect_identical(plan$reason, c("missing_saved_proof", "invalid_state"))
 })
+
+test_that("a child is refused when its parent's current files are unproven", {
+  store <- plan_store()
+  unproven <- plan_request(store, "unproven.rds")
+  edited <- plan_request(store, "edited.rds")
+  plan_seed(list(unproven, edited))
+  child <- function(file, parent) {
+    pin <- list(path = parent$path,
+      version_id = st_latest(parent$path, store$alias))
+    plan_request(store, file, list(pin))
+  }
+  # Both children keep a proven version, so only the parent's latest is wrong.
+  children <- list(child("child-unproven.rds", unproven),
+    child("child-edited.rds", edited))
+  plan_seed(children)
+  local_st_opts(store_file_hash = FALSE)
+  st_save(2L, unproven$path, alias = store$alias, verbose = FALSE)
+  plan_damage(plan_files(edited)$sidecar)
+
+  # The parents are planned first and share their checks with the children.
+  plan <- plan_all(c(list(unproven, edited), children))
+  refused <- plan[grepl("child-", plan$path), ]
+  expect_identical(refused$decision, c("blocked", "blocked"))
+  expect_identical(refused$reason, c("invalid_state", "invalid_state"))
+})
