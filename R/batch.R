@@ -102,7 +102,7 @@ st_batch_start <- function(alias) {
   catalogs[!present] <- list(.st_catalog_empty())
   st_state_set(batch = list(
     start = data.table::copy(catalogs), catalogs = catalogs,
-    present = present, entries = list()
+    present = present, entries = list(), saves = 0L, recorded = list()
   ))
 
   invisible(alias)
@@ -118,7 +118,8 @@ st_batch_take <- function() {
   entries <- batch$entries
   batch$entries <- list()
   if (isTRUE(batch$failed)) {
-    # Withdrawn notes: this process must not see their versions any more.
+    # Withdrawn notes: this process must not see their versions any more,
+    # except those that the failed finish did record.
     batch$catalogs <- data.table::copy(batch$start)
     batch$failed <- FALSE
   }
@@ -147,17 +148,6 @@ st_batch_finish <- function(entries = list()) {
   batch$failed <- TRUE
   st_state_set(batch = batch)
 
-  # The last note added is the latest version in the catalog, so they go in
-  # the order of st_versions().
-  field <- function(name) {
-    vapply(batch$entries, function(note) note$version[[name]], character(1))
-  }
-  if (length(batch$entries)) {
-    notes_order <- order(field("created_at"), field("version_id"),
-      method = "radix")
-    batch$entries <- batch$entries[notes_order]
-  }
-
   # Two aliases may name the same store. Check every store before writing.
   paths <- vapply(batch$entries, `[[`, character(1), "catalog_path")
   by_store <- split(batch$entries, paths)
@@ -178,9 +168,21 @@ st_batch_finish <- function(entries = list()) {
         for (note in notes[missing]) {
           catalog <- .st_catalog_add_entry(catalog, note)
         }
+        # Notes can arrive in any order, some after an earlier try.
+        known <- .st_batch_sort(c(batch$recorded[[path]], notes))
+        files <- vapply(known, `[[`, character(1), "artifact_id")
+        last <- !duplicated(files, fromLast = TRUE)
+        newest <- vapply(known[last], function(note) {
+          note$version$version_id
+        }, character(1))
+        catalog$artifacts[match(files[last], artifact_id),
+          latest_version_id := newest]
         .st_catalog_write(catalog, path = path)
-        # A retry must find even a catalog created by this partial finish.
+        # What is recorded is known from now on, for a retry and for saves
+        # after the other notes are withdrawn.
         batch$present[[path]] <- TRUE
+        batch$start[[path]] <- data.table::copy(catalog)
+        batch$recorded[[path]] <- known
         st_state_set(batch = batch)
         recorded <- recorded + sum(missing)
       }
@@ -188,6 +190,13 @@ st_batch_finish <- function(entries = list()) {
   }
   st_state_set(batch = NULL)
   invisible(recorded)
+}
+
+# Notes in the order of the saves. A clock can step back, so each note has
+# its number in the batch. Forked processes go on from the same number, and
+# only one process saves a given file.
+.st_batch_sort <- function(notes) {
+  notes[order(vapply(notes, `[[`, integer(1), "save"))]
 }
 
 # A missing catalog looks like a new store. Never replace known history.
@@ -242,6 +251,8 @@ st_batch_finish <- function(entries = list()) {
   key <- as.character(catalog_path)
   batch$catalogs[[key]] <- .st_catalog_add_entry(batch$catalogs[[key]], entry)
   entry$catalog_path <- key
+  batch$saves <- batch$saves + 1L
+  entry$save <- batch$saves
   batch$entries <- c(batch$entries, list(entry))
   st_state_set(batch = batch)
 

@@ -934,3 +934,88 @@ test_that("an old answer about the size stops the save", {
   expect_identical(versions$version_id, saved$version_id)
   expect_identical(versions$size_bytes, as.numeric(file.size(live)))
 })
+
+# The value that the catalog's own pointer names, as st_catalog_query() does.
+batch_pointer <- function(file, alias) {
+  rows <- st_catalog_query(alias)
+  id <- rows$version_id[basename(rows$path) == file]
+  st_load_version(file, id, alias = alias, verbose = FALSE)
+}
+
+test_that("a batch points to the last save as ordinary saves do", {
+  store <- local_batch_store()
+  clock <- NULL
+  local_mocked_bindings(.st_now_utc = function() clock)
+  clocks <- list(
+    equal = rep("2026-12-23T00:00:01.000000Z", 3),
+    back = sprintf("2026-12-23T00:00:%02d.000000Z", c(5, 9, 3)),
+    whole = c("2026-12-23T00:00:01Z", "2026-12-23T00:00:01.500000Z",
+      "2026-12-23T00:00:01.600000Z")
+  )
+  for (kind in names(clocks)) {
+    for (batch in c(FALSE, TRUE)) {
+      file <- sprintf("%s-%s.rds", kind, batch)
+      if (batch) st_batch_start(store$alias)
+      for (value in 1:3) {
+        clock <- clocks[[kind]][[value]]
+        st_save(value, file, alias = store$alias, verbose = FALSE)
+      }
+      if (batch) st_batch_finish(rev(st_batch_take()))
+      expect_identical(batch_pointer(file, store$alias), 3L)
+    }
+  }
+})
+
+# Two stores: the first is written, the second fails.
+batch_half_finish <- function(first, second) {
+  failing <- as.character(.st_catalog_path(second$alias))
+  write_catalog <- .st_catalog_write
+  local_mocked_bindings(.st_catalog_write = function(cat, path, ...) {
+    if (identical(as.character(path), failing)) stop("drive away")
+    write_catalog(cat, path = path, ...)
+  })
+  expect_error(st_batch_finish(), "drive away")
+  expect_true("value.rds" %in% basename(batch_disk(first$alias)$artifacts$path))
+}
+
+test_that("a note that comes late does not become the last save", {
+  # Stores are written in the order of their address.
+  stores <- list(local_batch_store(), local_batch_store())
+  stores <- stores[order(vapply(stores, function(one) {
+    as.character(.st_catalog_path(one$alias))
+  }, character(1)))]
+  first <- stores[[1L]]
+  second <- stores[[2L]]
+  st_batch_start(c(first$alias, second$alias))
+  st_save(1, "value.rds", alias = first$alias, verbose = FALSE)
+  early <- st_batch_take()
+  st_save(2, "value.rds", alias = first$alias, verbose = FALSE)
+  st_save(3, "value.rds", alias = second$alias, verbose = FALSE)
+  batch_half_finish(first, second)
+
+  expect_identical(st_batch_finish(early), 2L)
+  expect_identical(batch_pointer("value.rds", first$alias), 2)
+  expect_identical(nrow(st_versions("value.rds", alias = first$alias)), 2L)
+})
+
+test_that("withdrawing notes does not hide what a finish already recorded", {
+  stores <- list(local_batch_store(), local_batch_store())
+  stores <- stores[order(vapply(stores, function(one) {
+    as.character(.st_catalog_path(one$alias))
+  }, character(1)))]
+  first <- stores[[1L]]
+  second <- stores[[2L]]
+  st_save(1, "value.rds", alias = first$alias, verbose = FALSE)
+  st_batch_start(c(first$alias, second$alias))
+  saved <- st_save(2, "value.rds", alias = first$alias, verbose = FALSE)
+  st_save(3, "value.rds", alias = second$alias, verbose = FALSE)
+  batch_half_finish(first, second)
+
+  expect_length(st_batch_take(), 2L)
+  expect_identical(
+    st_latest("value.rds", alias = first$alias), saved$version_id
+  )
+  expect_true(is.na(st_latest("value.rds", alias = second$alias)))
+  expect_identical(st_batch_finish(), 0L)
+  expect_identical(batch_pointer("value.rds", first$alias), 2)
+})
