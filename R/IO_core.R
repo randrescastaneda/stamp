@@ -1543,15 +1543,19 @@ st_should_save <- function(path, x = NULL, code = NULL, alias = NULL,
 
   writer(obj, tmp) # e.g., qs::qsave / saveRDS / jsonlite::write_json ...
 
-  if (!fs::file_exists(tmp)) {
-    stop("Temp file not created: ", tmp, call. = FALSE)
+  if (!isTRUE(overwrite) && fs::file_exists(path)) {
+    stop("Destination exists and overwrite = FALSE: ", path, call. = FALSE)
   }
-  if (fs::file_exists(path)) {
-    if (!isTRUE(overwrite)) {
-      stop("Destination exists and overwrite = FALSE: ", path, call. = FALSE)
+  # Same-filesystem rename replaces the destination.
+  tryCatch(
+    fs::file_move(tmp, path),
+    error = function(cnd) {
+      if (!fs::file_exists(tmp)) {
+        stop("Temp file not created: ", tmp, call. = FALSE)
+      }
+      stop(cnd)
     }
-  }
-  fs::file_move(tmp, path) # same-filesystem rename replaces the destination
+  )
   moved <- TRUE
   invisible(path)
 }
@@ -1560,13 +1564,20 @@ st_should_save <- function(path, x = NULL, code = NULL, alias = NULL,
 #' @keywords internal
 .st_with_lock <- function(path, expr) {
   # Best-effort lock: use filelock if available; otherwise just run expr.
-  base <- normalizePath(path, winslash = "/", mustWork = FALSE)
-  lockfile <- if (grepl("\\.lock$", base)) base else paste0(base, ".lock")
   # Evaluate the provided expression in the caller's environment so that
   # assignments using `<<-` inside the block affect variables in the
   # calling function (important for code that captures results by
   # side-effect, e.g. `result <<- ...` inside a lock block).
   eval_env <- parent.frame()
+
+  # In a batch no two processes save the same file, so the files of its
+  # stores need no lock. See st_batch_start().
+  if (.st_batch_holds(path)) {
+    return(eval(substitute(expr), envir = eval_env))
+  }
+
+  base <- normalizePath(path, winslash = "/", mustWork = FALSE)
+  lockfile <- if (grepl("\\.lock$", base)) base else paste0(base, ".lock")
   if (requireNamespace("filelock", quietly = TRUE)) {
     .st_dir_create(dirname(lockfile))
 

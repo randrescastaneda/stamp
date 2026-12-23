@@ -153,3 +153,16 @@ st_batch_finish <- function(entries = st_batch_take()) {
 
   invisible(NULL)
 }
+
+# Is this the path of a file of a store in the open batch? The catalog and
+# the other files in the store's state folder do not count.
+.st_batch_holds <- function(path) {
+  batch <- st_state_get("batch")
+  if (is.null(batch)) {
+    return(FALSE)
+  }
+  states <- dirname(names(batch$catalogs))
+  path <- as.character(path)
+  any(startsWith(path, paste0(dirname(states), "/"))) &&
+    !any(startsWith(path, paste0(states, "/")))
+}

@@ -920,13 +920,14 @@ st_lineage <- function(path, depth = 1L, alias = NULL) {
 ) {
   # Compute version directory using rel_path
   vdir <- .st_version_dir(rel_path, version_id, alias = alias)
-  if (fs::dir_exists(vdir)) {
+  if (dir.exists(vdir)) {
     cli::cli_abort("Version snapshot {.field {version_id}} already exists; snapshots are immutable.")
   }
   # The version folder is written in place. Nothing reads it until the
   # catalog names it, and the catalog is written last; a folder left half
   # written is removed here, and one left by a crash is never reused (see
   # .st_catalog_new_entry()).
+  .st_dir_create(dirname(vdir))
   .st_dir_create(vdir)
   complete <- FALSE
   on.exit(if (!complete) unlink(vdir, recursive = TRUE), add = TRUE)
@@ -935,16 +936,16 @@ st_lineage <- function(path, depth = 1L, alias = NULL) {
   artifact_path <- .st_artifact_path(rel_path, alias = alias)
 
   # artifact copy
-  fs::file_copy(artifact_path, fs::path(vdir, "artifact"))
+  .st_copy_file(artifact_path, fs::path(vdir, "artifact"))
 
   # sidecars (if present)
   scj <- .st_sidecar_path(rel_path, "json", alias = alias)
   scq <- .st_sidecar_path(rel_path, "qs2", alias = alias)
   if (fs::file_exists(scj)) {
-    fs::file_copy(scj, fs::path(vdir, "sidecar.json"))
+    .st_copy_file(scj, fs::path(vdir, "sidecar.json"))
   }
   if (fs::file_exists(scq)) {
-    fs::file_copy(scq, fs::path(vdir, "sidecar.qs2"))
+    .st_copy_file(scq, fs::path(vdir, "sidecar.qs2"))
   }
 
   # parents snapshot
@@ -1125,7 +1126,7 @@ st_lineage <- function(path, depth = 1L, alias = NULL) {
     artifact_path, start = .st_normalize_path(.st_root_dir(alias = alias))
   ))
   while (vid %in% cat$versions$version_id ||
-         fs::dir_exists(.st_version_dir(rel_path, vid, alias = alias))) {
+         dir.exists(.st_version_dir(rel_path, vid, alias = alias))) {
     suffix <- suffix + 1L
     vid <- paste0(base_vid, sprintf("-%010d", suffix))
   }

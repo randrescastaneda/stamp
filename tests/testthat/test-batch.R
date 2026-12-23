@@ -139,3 +139,38 @@ test_that("a batch refuses what it cannot do", {
   st_opts(retain_versions = 1)
   expect_error(st_batch_start(store$alias), "retain_versions")
 })
+
+test_that("in a batch only the files of its stores go without a lock", {
+  root <- withr::local_tempdir()
+  st_init(file.path(root, "inside"), alias = "batch_inside", verbose = FALSE)
+  st_init(file.path(root, "outside"), alias = "batch_outside", verbose = FALSE)
+  file_in <- function(alias, name) {
+    file.path(st_alias_get(alias)$root, name)
+  }
+  expect_false(.st_batch_holds(file_in("batch_inside", "a.qs2")))
+
+  st_batch_start("batch_inside")
+  expect_true(.st_batch_holds(file_in("batch_inside", "a.qs2")))
+  expect_false(.st_batch_holds(file_in("batch_inside", ".stamp/catalog.lock")))
+  expect_false(.st_batch_holds(file_in("batch_outside", "a.qs2")))
+  st_batch_finish()
+  expect_false(.st_batch_holds(file_in("batch_inside", "a.qs2")))
+})
+
+test_that("a version copy that is cut short stops the save", {
+  root <- withr::local_tempdir()
+  from <- file.path(root, "from")
+  to <- file.path(root, "to")
+  bytes <- as.raw(rep(0:255, 100))
+  writeBin(bytes, from)
+  .st_copy_file(from, to)
+  expect_identical(readBin(to, "raw", n = 1e6), bytes)
+
+  # An empty file and a file that exists already.
+  writeBin(raw(), from)
+  .st_copy_file(from, to)
+  expect_identical(file.size(to), 0)
+
+  local_mocked_bindings(file.size = function(...) 1, .package = "base")
+  expect_error(.st_copy_file(from, to), "is not complete")
+})

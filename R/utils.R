@@ -22,6 +22,11 @@
 #' @keywords internal
 .st_dir_create <- function(path) {
   path <- as.character(path)
+  # Usually only the last folder is missing. Each check is a trip to the
+  # drive, so that one is tried first.
+  if (dir.exists(path) || dir.create(path, showWarnings = FALSE)) {
+    return(invisible(NULL))
+  }
   missing <- character()
   while (!dir.exists(path)) {
     missing <- c(path, missing)
@@ -32,12 +37,44 @@
   for (one in missing) {
     # Another process may create it at the same moment: only its absence
     # afterwards is a failure.
-    dir.create(one, showWarnings = FALSE)
-    if (!dir.exists(one)) {
+    if (!dir.create(one, showWarnings = FALSE) && !dir.exists(one)) {
       cli::cli_abort("Could not create the folder {.file {one}}.")
     }
   }
   invisible(NULL)
+}
+
+#' Copy one file (internal)
+#'
+#' Reads and writes the bytes, without the checks of both paths that
+#' `fs::file_copy()` makes: on a network drive each one takes as long as a
+#' small read. The size of the copy is checked, because a drive that fails
+#' can cut a file short without an error.
+#'
+#' @param from,to Character scalar paths. An existing `to` is replaced.
+#' @return Invisibly returns `to`.
+#' @keywords internal
+.st_copy_file <- function(from, to) {
+  input <- file(from, "rb")
+  on.exit(close(input), add = TRUE)
+  output <- file(to, "wb")
+  output_open <- TRUE
+  on.exit(if (output_open) close(output), add = TRUE)
+
+  size <- 0
+  repeat {
+    bytes <- readBin(input, "raw", n = 16L * 1024L^2)
+    if (!length(bytes)) break
+    writeBin(bytes, output)
+    size <- size + length(bytes)
+  }
+  close(output)
+  output_open <- FALSE
+
+  if (!identical(as.numeric(file.size(to)), as.numeric(size))) {
+    cli::cli_abort("The copy {.file {to}} is not complete.")
+  }
+  invisible(to)
 }
 
 
