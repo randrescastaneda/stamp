@@ -146,11 +146,15 @@ test_that("canonical request identity ignores audit and review only", {
   reordered$audit <- list(source = "different-source-sha")
   reordered$review <- list(outcome_id = "reviewed-failure")
   normalized <- stamp:::.st_request_normalize(reordered, alias = store$alias)
-  expect_identical(stamp:::.st_request_id(normalized),
-    stamp:::.st_request_id(canonical))
+  expect_identical(stamp:::.st_request_id(normalized,
+      stamp:::.st_normalize_path(store$root)),
+    stamp:::.st_request_id(canonical,
+      stamp:::.st_normalize_path(store$root)))
   normalized$components$helper$hash <- "1111111111111111"
-  expect_false(identical(stamp:::.st_request_id(normalized),
-    stamp:::.st_request_id(canonical)))
+  expect_false(identical(stamp:::.st_request_id(normalized,
+      stamp:::.st_normalize_path(store$root)),
+    stamp:::.st_request_id(canonical,
+      stamp:::.st_normalize_path(store$root))))
   incomplete <- request
   incomplete$components$helper$hash <- NULL
   error <- tryCatch(stamp:::.st_request_normalize(
@@ -808,7 +812,9 @@ test_that("abandoned exact next attempt names do not prevent publication", {
     request$path, "failed", request, failure, alias = store$alias
   )
   canonical <- stamp:::.st_request_normalize(request, alias = store$alias)
-  next_id <- paste0("0000000002-", stamp:::.st_request_id(canonical))
+  next_id <- paste0("0000000002-",
+    stamp:::.st_request_id(canonical,
+      stamp:::.st_normalize_path(store$root)))
   pending <- fs::path(m2_state_dir(store, request), "executions", next_id)
   fs::dir_create(pending)
   abandoned <- fs::path(pending, "receipt.json")
@@ -851,13 +857,18 @@ test_that("proof encoding and request IDs ignore ALTREP representation", {
   first <- stamp:::.st_request_normalize(request, alias = store$alias)
   request$semantic$values <- ordinary
   second <- stamp:::.st_request_normalize(request, alias = store$alias)
-  expect_identical(stamp:::.st_request_id(first), stamp:::.st_request_id(second))
+  expect_identical(stamp:::.st_request_id(first,
+      stamp:::.st_normalize_path(store$root)),
+    stamp:::.st_request_id(second,
+      stamp:::.st_normalize_path(store$root)))
   request$semantic$values <- 1L
   vector <- stamp:::.st_request_normalize(request, alias = store$alias)
   request$semantic_schema$values$shape <- "scalar"
   scalar <- stamp:::.st_request_normalize(request, alias = store$alias)
-  expect_false(identical(stamp:::.st_request_id(vector),
-    stamp:::.st_request_id(scalar)))
+  expect_false(identical(stamp:::.st_request_id(vector,
+      stamp:::.st_normalize_path(store$root)),
+    stamp:::.st_request_id(scalar,
+      stamp:::.st_normalize_path(store$root))))
   distinct <- list(1L, 1, NA_integer_, NA_real_, NULL, integer(),
     c(value = 1L), list(1L))
   encoded <- vapply(distinct, stamp:::.st_proof_encode, character(1L))

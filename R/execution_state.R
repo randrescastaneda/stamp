@@ -52,8 +52,11 @@
   return(norm)
 }
 
+.st_fold_path <- function(path) enc2utf8(tolower(path))
+
 .st_request_normalize <- function(request, alias = NULL,
-                                  allow_deferred = FALSE) {
+                                  allow_deferred = FALSE, legacy = FALSE,
+                                  with_norm = FALSE) {
   required <- c("schema", "path", "root", "parents", "required_components",
     "components", "semantic_schema", "semantic", "format")
   if (!.st_proof_names(request, empty = FALSE) ||
@@ -80,7 +83,12 @@
     list(path = pnorm$logical_path, version_id = parent$version_id)
   })
   identities <- vapply(parents, `[[`, character(1L), "path")
-  if (anyDuplicated(identities) || norm$logical_path %in% identities) {
+  own <- norm$logical_path
+  if (!legacy) {
+    identities <- .st_fold_path(identities)
+    own <- .st_fold_path(own)
+  }
+  if (anyDuplicated(identities) || own %in% identities) {
     .st_request_abort("invalid_request", "Duplicate or self parent identity.")
   }
   parents <- parents[order(identities, method = "radix")]
@@ -146,15 +154,41 @@
     }
     out$review <- request$review
   }
+  if (with_norm) return(list(request = out, norm = norm))
   return(out)
 }
 
-.st_request_core <- function(request) {
-  request[!names(request) %in% c("audit", "review")]
+# Local requests already have normalized addresses. A stored request already
+# has places, so only fold its spelling when checking the round trip.
+.st_request_places <- function(request, root, fold = FALSE) {
+  if (!is.null(root)) prefix <- paste0(sub("/+$", "", root), "/")
+  place <- function(path) {
+    if (!is.null(root)) {
+      if (!startsWith(path, prefix) || grepl("/[.][.](/|$)", path)) {
+        .st_request_abort("invalid_request", "Artifact path escapes alias root.")
+      }
+      path <- substring(path, nchar(prefix) + 1L)
+    }
+    if (fold) .st_fold_path(path) else path
+  }
+  request$path <- place(request$path)
+  request$parents <- lapply(request$parents, function(parent) {
+    parent$path <- place(parent$path)
+    parent
+  })
+  request
 }
 
-.st_request_id <- function(request) {
-  secretbase::siphash13(serialize(.st_request_core(request), NULL, version = 2L))
+.st_request_core <- function(request, root) {
+  if (!.st_proof_string(root)) rlang::abort("Missing request root.")
+  core <- request[!names(request) %in% c("audit", "review")]
+  .st_request_places(core, root, fold = TRUE)
+}
+
+.st_request_id <- function(request, root) {
+  # The serialization header includes the writer's R version.
+  bytes <- serialize(.st_request_core(request, root), NULL, version = 2L)
+  secretbase::siphash13(bytes[-seq_len(14L)])
 }
 
 .st_execution_failure <- function(failure, blocked = FALSE) {
@@ -182,14 +216,20 @@
       alias <- .st_normalize_user_path(request$path,
         must_exist = FALSE, verbose = FALSE)$alias
     }
-    request <- .st_request_normalize(request, alias, allow_deferred = TRUE)
+    normalized <- .st_request_normalize(request, alias, allow_deferred = TRUE,
+      with_norm = TRUE)
     canonical <- TRUE
+    request <- normalized$request
     out$request <- request
-    norm <- .st_execution_path(request$path, alias)
+    norm <- normalized$norm
+    root <- norm$artifact$root
     context <- .context %||% .st_execution_context()
     deferred <- any(vapply(request$parents,
       function(parent) is.null(parent$version_id), logical(1L)))
-    if (!deferred) out$request_id <- .st_request_id(request)
+    if (!deferred) {
+      core <- .st_request_core(request, root)
+      out$request_id <- .st_request_id(request, root)
+    }
     catalog <- .st_execution_catalog(alias, context)
     out$latest_version_before <- .st_latest(request$path, alias, catalog)
     for (parent in request$parents) {
@@ -224,8 +264,7 @@
     if (!deferred) {
       for (record in records) {
         if (identical(record$request_id, out$request_id) &&
-            !identical(.st_request_core(record$request),
-              .st_request_core(request))) {
+            !identical(.st_request_core(record$request, root), core)) {
           rlang::abort("Request digest collision.")
         }
       }
@@ -285,10 +324,11 @@
       out$reason <- "pending_parent"
       return(out)
     }
+    if (!is.null(last)) last_core <- .st_request_core(last$request, root)
     if (!is.null(last) && last$outcome == "failed_deterministic") {
       # Review is not a force flag. Only actual input/component edits qualify.
       fields <- c("root", "parents", "required_components", "components")
-      changed <- !identical(request[fields], last$request[fields])
+      changed <- !identical(core[fields], last_core[fields])
       reviewed <- identical(request$review$outcome_id, last$id)
       if (!changed) {
         .st_request_abort(if (reviewed) "review_change_required" else
@@ -307,10 +347,11 @@
       out$reason <- "request_changed"
     } else if (is.null(last) || !startsWith(last$outcome, "success_")) {
       out$reason <- "missing_saved_proof"
-    } else if (identical(last$request_id, out$request_id)) {
+    } else if (identical(last_core, core)) {
       if (identical(last$output$version_id, latest)) {
         out$decision <- "skip"
         out$reason <- "current"
+        out$request_id <- last$request_id
         out$receipt_id <- last$id
         out$version_id <- latest
       } else {
@@ -340,7 +381,7 @@
                                        .context = NULL) {
   norm <- .st_execution_path(path, alias)
   if (!.st_proof_string(version_id)) rlang::abort("Missing snapshot pin.")
-  key <- paste(norm$logical_path, version_id, sep = "\n")
+  key <- paste(.st_fold_path(norm$logical_path), version_id, sep = "\n")
   # Only pins validated against a saved checksum enter this context.
   if (!is.null(.context) &&
       exists(key, envir = .context$pins, inherits = FALSE)) {
@@ -411,9 +452,9 @@
     content_hash = meta$content_hash, content_algorithm = "siphash13",
     byte_checksum = checksum, byte_algorithm = "siphash13",
     semantic_schema = semantic$schema, semantic = semantic$values,
-    metadata_checksum = secretbase::siphash13(serialize(
-      sidecar_hashes,
-      NULL, version = 2L)), metadata_algorithm = "siphash13")
+    metadata_checksum = secretbase::siphash13(
+      serialize(sidecar_hashes, NULL, version = 2L)[-seq_len(14L)]),
+    metadata_algorithm = "siphash13")
   pin <- list(norm = norm, metadata = meta, output = output,
     sidecars = sidecar_hashes)
   if (require_checksum && !is.null(.context)) .context$pins[[key]] <- pin
@@ -462,11 +503,33 @@
   .context$hashes[[path]]
 }
 
+# Only parents below the snapshot writer's own root move with the store.
+# Keep the writer's spelling of the part used to open the file.
+.st_execution_parents <- function(metadata, norm) {
+  parents <- .st_parents_normalize(metadata$parents)
+  if (!length(parents)) return(parents)
+  recorded <- chartr("\\", "/", metadata$path)
+  prefix <- substr(recorded, 1L, nchar(recorded) - nchar(norm$rel_path))
+  suffix <- paste0("/", .st_fold_path(norm$rel_path))
+  if (!endsWith(prefix, "/") || !endsWith(.st_fold_path(recorded), suffix)) {
+    rlang::abort("Snapshot path disagrees with its location.")
+  }
+  lapply(parents, function(parent) {
+    path <- chartr("\\", "/", parent$path)
+    if (startsWith(.st_fold_path(path), .st_fold_path(prefix))) {
+      place <- substring(path, nchar(prefix) + 1L)
+      parent$path <- as.character(fs::path(norm$artifact$root, place))
+    }
+    parent
+  })
+}
+
 # A retained output also depends on its original immutable snapshot parents,
 # which can differ from the effective parents in a newer execution receipt.
 .st_execution_dependencies <- function(pin, alias = NULL, .context = NULL) {
   if (is.null(.context)) .context <- .st_execution_context()
-  key <- paste(pin$norm$logical_path, pin$output$version_id, sep = "\n")
+  key <- paste(.st_fold_path(pin$norm$logical_path), pin$output$version_id,
+    sep = "\n")
   if (exists(key, envir = .context$active, inherits = FALSE)) {
     rlang::abort("Cyclic retained snapshot provenance.")
   }
@@ -480,10 +543,11 @@
   .context$active[[key]] <- TRUE
   .context$pins[[key]] <- pin
   on.exit(rm(list = key, envir = .context$active), add = TRUE)
-  references <- key
-  for (parent in .st_parents_normalize(pin$metadata$parents)) {
+  references <- pin$output$version_id
+  for (parent in .st_execution_parents(pin$metadata, pin$norm)) {
     norm <- .st_execution_path(parent$path, alias)
-    parent_key <- paste(norm$logical_path, parent$version_id, sep = "\n")
+    parent_key <- paste(.st_fold_path(norm$logical_path), parent$version_id,
+      sep = "\n")
     if (exists(parent_key, envir = .context$active, inherits = FALSE)) {
       rlang::abort("Cyclic retained snapshot provenance.")
     }
@@ -530,11 +594,21 @@
   return(record)
 }
 
+# Old records included the R header in the checksum of the sidecar hashes.
+.st_execution_output <- function(pin, schema) {
+  expected <- pin$output
+  if (identical(schema, 1L)) {
+    expected$metadata_checksum <- secretbase::siphash13(
+      serialize(pin$sidecars, NULL, version = 2L))
+  }
+  expected
+}
+
 .st_execution_check_success <- function(record, alias = NULL, .context = NULL) {
   if (is.null(.context)) .context <- .st_execution_context()
   pin <- .st_execution_validate_pin(record$request$path,
     record$output$version_id, alias, require_checksum = TRUE, .context = .context)
-  if (!identical(pin$output, record$output)) {
+  if (!identical(.st_execution_output(pin, record$schema), record$output)) {
     rlang::abort("Committed output proof disagrees with retained storage.")
   }
   .st_execution_dependencies(pin, alias, .context)
@@ -545,8 +619,9 @@
     rlang::abort("Committed success has no saved modern request proof.")
   }
   original <- .st_request_normalize(.st_proof_decode(stored$request), alias)
-  original <- .st_request_core(original)
-  effective <- .st_request_core(record$request)
+  root <- pin$norm$artifact$root
+  original <- .st_request_core(original, root)
+  effective <- .st_request_core(record$request, root)
   original$parents <- NULL
   effective$parents <- NULL
   original$root <- NULL
@@ -571,6 +646,7 @@
                                   .context = NULL) {
   if (is.null(.context)) .context <- .st_execution_context()
   norm <- .st_execution_path(path, alias)
+  root <- norm$artifact$root
   base <- fs::path(norm$storage_dir, "executions")
   markers <- if (fs::dir_exists(base)) {
     fs::dir_ls(base, recurse = TRUE, type = "file", regexp = "/COMMITTED$")
@@ -588,10 +664,9 @@
       "request_id", "request_kind", "request", "outcome", "output",
       "failure", "created_at", "audit")
     if (!.st_proof_names(record, empty = FALSE) ||
-        !setequal(names(record), fields) || !identical(record$schema, 1L) ||
+        !setequal(names(record), fields) || !record$schema %in% c(1L, 2L) ||
         !.st_proof_string(record$id) ||
         !identical(record$id, as.character(fs::path_file(fs::path_dir(marker)))) ||
-        !identical(record$artifact, norm$artifact) ||
         length(record$sequence) != 1L || is.na(record$sequence) ||
         record$sequence < 1L || !.st_proof_string(record$created_at) ||
         !record$request_kind %in% c("effective", "preview") ||
@@ -599,23 +674,54 @@
           "failed_deterministic", "failed_external", "failed_unknown", "blocked")) {
       rlang::abort("Invalid committed receipt envelope.")
     }
+    legacy <- record$schema == 1L
+    artifact <- record$artifact
+    if (legacy) {
+      matches <- identical(artifact, norm$artifact)
+    } else {
+      store <- .st_execution_catalog(norm$alias, .context)[["store_id"]]
+      matches <- .st_proof_string(store) &&
+        identical(names(artifact), c("store", "path")) &&
+        identical(artifact$store, store) && .st_proof_string(artifact$path) &&
+        identical(.st_fold_path(artifact$path), .st_fold_path(norm$rel_path))
+    }
+    if (!matches) rlang::abort("Invalid committed receipt envelope.")
+
     canonical <- .st_request_normalize(record$request, norm$alias,
-      allow_deferred = record$request_kind == "preview")
-    digest <- .st_request_id(canonical)
+      allow_deferred = record$request_kind == "preview", legacy = legacy)
+    if (legacy) {
+      # Verify the original addresses, exact parent order and R header first.
+      core <- canonical[!names(canonical) %in% c("audit", "review")]
+      digest <- secretbase::siphash13(serialize(core, NULL, version = 2L))
+      valid_request <- identical(canonical, record$request) &&
+        identical(canonical$path, norm$logical_path)
+    } else {
+      digest <- .st_request_id(canonical, root)
+      valid_request <- identical(.st_request_places(canonical, root, TRUE),
+        .st_request_places(record$request, NULL, TRUE)) &&
+        identical(.st_fold_path(canonical$path), .st_fold_path(norm$logical_path))
+    }
     if (record$request_kind == "preview") digest <- paste0("preview-", digest)
     base_id <- paste0(sprintf("%010d", record$sequence), "-", digest)
     suffix <- substring(record$id, nchar(base_id) + 2L)
     valid_id <- identical(record$id, base_id) ||
       (startsWith(record$id, paste0(base_id, "-")) &&
         grepl("^[1-9][0-9]*$", suffix))
-    if (!identical(canonical, record$request) ||
-        !identical(canonical$path, norm$logical_path) ||
+    if (!valid_request ||
         !identical(record$audit, canonical$audit %||% NULL) ||
         !identical(record$request_id, digest) ||
         !valid_id ||
         (record$request_kind == "preview" && record$outcome != "blocked")) {
       rlang::abort("Committed request binding is invalid.")
     }
+    if (legacy) {
+      paths <- vapply(canonical$parents, `[[`, character(1L), "path")
+      canonical$parents <- canonical$parents[order(.st_fold_path(paths),
+        method = "radix")]
+    }
+    canonical$path <- norm$logical_path
+    record$artifact <- norm$artifact
+    record$request <- canonical
     success <- startsWith(record$outcome, "success_")
     if (success) {
       if (is.null(record$output) || !is.null(record$failure)) {
@@ -643,7 +749,7 @@
         rlang::abort("Committed receipt chain is incomplete or contradictory.")
       }
       digest <- records[[i]]$request_id
-      core <- .st_request_core(records[[i]]$request)
+      core <- .st_request_core(records[[i]]$request, root)
       if (!is.null(seen[[digest]]) && !identical(seen[[digest]], core)) {
         rlang::abort("Committed request digest collision.")
       }
@@ -683,7 +789,8 @@
       rlang::abort("Execution outcome contradicts failure facts.")
     }
   }
-  if (!identical(request$path, norm$logical_path)) {
+  root <- norm$artifact$root
+  if (!identical(.st_fold_path(request$path), .st_fold_path(norm$logical_path))) {
     rlang::abort("Outcome artifact and request path disagree.")
   }
   records <- .st_execution_records(path, norm$alias)
@@ -693,7 +800,7 @@
   if (preview && outcome != "blocked") {
     rlang::abort("Only blocked observations may contain deferred parents.")
   }
-  digest <- .st_request_id(request)
+  digest <- .st_request_id(request, root)
   if (preview) digest <- paste0("preview-", digest)
   id <- paste0(sprintf("%010d", sequence), "-", digest)
   dir <- fs::path(norm$storage_dir, "executions", id)
@@ -707,11 +814,30 @@
   # Equal digest with unequal complete proof is an integrity failure.
   for (old in records) {
     if (identical(old$request_id, digest) &&
-        !identical(.st_request_core(old$request), .st_request_core(request))) {
+        !identical(.st_request_core(old$request, root),
+          .st_request_core(request, root))) {
       rlang::abort("Request digest collision.")
     }
   }
-  record <- list(schema = 1L, id = id, sequence = sequence,
+  # A plan or a plain save must never assign an identity to the store.
+  catalog_path <- .st_catalog_path(norm$alias)
+  lock <- fs::path(fs::path_dir(catalog_path), "catalog.lock")
+  store <- .st_with_lock(lock, {
+    catalog <- .st_catalog_read(norm$alias)
+    if (!"store_id" %in% names(catalog)) {
+      catalog$store_id <- secretbase::sha256(
+        paste(.st_now_utc(), Sys.getpid(), tempfile(), sep = "|"))
+      # Unlike .st_catalog_write(), this leaves R's random seed alone.
+      temporary <- fs::file_temp(tmp_dir = fs::path_dir(catalog_path))
+      .st_write_qs2(catalog, temporary)
+      fs::file_move(temporary, catalog_path)
+    }
+    catalog[["store_id"]]
+  })
+  if (!.st_proof_string(store)) rlang::abort("Invalid catalog store ID.")
+
+  request$path <- norm$logical_path
+  record <- list(schema = 2L, id = id, sequence = sequence,
     previous_id = if (length(records)) records[[length(records)]]$id else NULL,
     artifact = norm$artifact, request_id = digest,
     request_kind = if (preview) "preview" else "effective",
@@ -719,7 +845,10 @@
     created_at = .st_now_utc(), audit = request$audit %||% NULL)
   fs::dir_create(dir)
   receipt <- fs::path(dir, "receipt.json")
-  jsonlite::write_json(.st_execution_record_wire(record), receipt,
+  disk <- record
+  disk$artifact <- list(store = store, path = norm$rel_path)
+  disk$request <- .st_request_places(request, root)
+  jsonlite::write_json(.st_execution_record_wire(disk), receipt,
     auto_unbox = TRUE, null = "null", digits = NA, pretty = TRUE)
   # The marker is last. Unknown pending files are intentionally not removed.
   writeLines(st_hash_file(receipt), fs::path(dir, "COMMITTED"), useBytes = TRUE)
@@ -738,6 +867,12 @@
 #' In a valid store, an explicit unknown receipt ID errors; an explicit ID never
 #' falls back to the latest record. This function inspects proof, not a new
 #' requested calculation. Use [st_plan_rebuild()] for requested currentness.
+#'
+#' New execution records identify the store and the file's place inside it.
+#' They still work when the address, capitalization or R version changes.
+#' Old records remain valid only at their original address. Older versions
+#' of stamp reject new records, so update stamp on every computer that uses
+#' the store.
 #' @param path Artifact logical path.
 #' @param receipt_id Exact receipt or outcome ID; NULL selects the latest record.
 #' @param alias Optional stamp alias.
@@ -881,9 +1016,11 @@ st_record_outcome <- function(path, outcome, request, failure = NULL,
 .st_execution_success <- function(path, request, saved, alias = NULL) {
   norm <- .st_execution_path(path, alias)
   request <- .st_request_normalize(request, norm$alias)
-  if (!identical(request$path, norm$logical_path) || !is.list(saved) ||
-      !.st_proof_string(saved$version_id) ||
-      !identical(as.character(saved$path), norm$logical_path)) {
+  root <- norm$artifact$root
+  if (!identical(.st_fold_path(request$path), .st_fold_path(norm$logical_path)) ||
+      !is.list(saved) || !.st_proof_string(saved$version_id) ||
+      !identical(.st_fold_path(as.character(saved$path)),
+        .st_fold_path(norm$logical_path))) {
     rlang::abort("Saved output does not bind this artifact request.")
   }
   context <- .st_execution_context()
@@ -897,7 +1034,7 @@ st_record_outcome <- function(path, outcome, request, failure = NULL,
   }
   original <- .st_request_normalize(.st_proof_decode(stored$request), norm$alias)
   compare <- function(x) {
-    x <- .st_request_core(x)
+    x <- .st_request_core(x, root)
     x$parents <- NULL
     x$root <- NULL
     x
@@ -919,12 +1056,15 @@ st_record_outcome <- function(path, outcome, request, failure = NULL,
   actual <- Filter(function(x) x$outcome != "blocked", records)
   if (length(actual)) {
     last <- actual[[length(actual)]]
-    if (startsWith(last$outcome, "success_") &&
-        identical(last$request_id, .st_request_id(request))) {
-      if (!identical(.st_request_core(last$request), .st_request_core(request))) {
+    if (startsWith(last$outcome, "success_")) {
+      same <- identical(.st_request_core(last$request, root),
+        .st_request_core(request, root))
+      if (!same && identical(last$request_id, .st_request_id(request, root))) {
         rlang::abort("Request digest collision.")
       }
-      if (identical(last$output, pin$output)) return(invisible(last))
+      if (same && identical(last$output, .st_execution_output(pin, last$schema))) {
+        return(invisible(last))
+      }
     }
   }
   outcome <- if (isTRUE(saved$skipped)) "success_unchanged" else "success_new"
@@ -964,7 +1104,7 @@ st_record_outcome <- function(path, outcome, request, failure = NULL,
       }
       for (pin in pins) {
         if (!is.null(pin$version_id)) {
-          references <- c(references, paste(pin$path, pin$version_id, sep = "\n"))
+          references <- c(references, pin$version_id)
           if (startsWith(record$outcome, "success_")) {
             dependency <- .st_execution_validate_pin(pin$path, pin$version_id,
               alias, require_checksum = TRUE, .context = context)

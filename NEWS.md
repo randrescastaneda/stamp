@@ -1,5 +1,10 @@
 # stamp (development version)
 
+* New execution records work when the same store is opened at another
+  address, with different capitalization or with another version of R.
+  Old records remain valid only at their original address. Older versions
+  of stamp reject new records, so update stamp on every computer that
+  uses the store.
 * When given requests, `st_plan_rebuild()` now reads each store's version
   list once and checks each data file's contents once per plan. This saves
   repeated reads on network drives. `st_rebuild()` still checks each file

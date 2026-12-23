@@ -31,6 +31,13 @@ In a valid store, an explicit unknown receipt ID errors; an explicit ID never
 falls back to the latest record. This function inspects proof, not a new
 requested calculation. Use \code{\link[=st_plan_rebuild]{st_plan_rebuild()}} for requested currentness.
 }
+\details{
+New execution records identify the store and the file's place inside it.
+They still work when the address, capitalization or R version changes.
+Old records remain valid only at their original address. Older versions
+of stamp reject new records, so update stamp on every computer that uses
+the store.
+}
 \examples{
 local({
   root <- tempfile("stamp-info-")

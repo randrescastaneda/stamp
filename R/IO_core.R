@@ -511,7 +511,9 @@ st_save <- function(
       }
       if (!is.null(request)) {
         meta$execution <- list(
-          schema = 1L, request = .st_proof_encode(request)
+          schema = 1L,
+          request = .st_proof_encode(.st_request_places(request,
+            inputs$norm$artifact$root))
         )
       }
       if (modern) {
@@ -1367,11 +1369,18 @@ st_should_save <- function(path, x = NULL, code = NULL, alias = NULL,
         ),
         error = function(e) .st_save_block("invalid_state", conditionMessage(e))
       )
-      if (!identical(saved$path, as.character(norm$logical_path)) ||
+      root <- inputs$norm$artifact$root
+      recorded <- list(path = norm$logical_path,
+        parents = .st_execution_parents(meta, inputs$norm))
+      recorded <- .st_request_places(recorded, root, fold = TRUE)
+      paths <- vapply(recorded$parents, `[[`, character(1L), "path")
+      recorded$parents <- recorded$parents[order(paths, method = "radix")]
+      core <- .st_request_core(saved, root)
+      if (!identical(core$path, recorded$path) ||
           !identical(saved$format, meta$format) ||
           !identical(saved$semantic_schema, old_semantic$schema) ||
           !identical(saved$semantic, old_semantic$values) ||
-          !identical(saved$parents, .st_parents_normalize(meta$parents))) {
+          !identical(core$parents, recorded$parents)) {
         .st_save_block("invalid_state", "Saved request and sidecar disagree.")
       }
       common <- intersect(names(saved$components), names(request$components))
@@ -1469,20 +1478,26 @@ st_should_save <- function(path, x = NULL, code = NULL, alias = NULL,
 .st_save_inputs <- function(norm, request, semantic_schema, metadata,
                             format = NULL, parents = NULL) {
   if (!is.null(request)) {
-    request <- .st_request_normalize(request, alias = norm$alias)
-    if (!identical(request$path, as.character(norm$logical_path))) {
+    normalized <- .st_request_normalize(request, alias = norm$alias,
+      with_norm = TRUE)
+    request <- normalized$request
+    if (!identical(.st_fold_path(request$path),
+        .st_fold_path(norm$logical_path))) {
       .st_save_block("invalid_request", "Request path differs from save path.")
     }
     if (!is.null(format) && !identical(format, request$format)) {
       .st_save_block("invalid_request", "Save format differs from request.")
     }
+    norm <- normalized$norm
     format <- request$format
     if (!is.null(parents)) {
+      root <- norm$artifact$root
       explicit <- request
       explicit$parents <- parents
       explicit$root <- length(parents) == 0L
       explicit <- .st_request_normalize(explicit, alias = norm$alias)
-      if (!identical(explicit$parents, request$parents)) {
+      if (!identical(.st_request_core(explicit, root)$parents,
+          .st_request_core(request, root)$parents)) {
         .st_save_block("invalid_request", "Save parents differ from request.")
       }
     }
@@ -1507,7 +1522,8 @@ st_should_save <- function(path, x = NULL, code = NULL, alias = NULL,
       )
     }
   }
-  return(list(request = request, semantic = semantic, format = format))
+  return(list(request = request, semantic = semantic, format = format,
+    norm = norm))
 }
 
 #' @keywords internal

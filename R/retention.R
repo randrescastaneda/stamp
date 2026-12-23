@@ -221,9 +221,8 @@ st_prune_versions <- function(
       prune_mask,
       .(artifact_id, artifact_path = path, version_id, created_at, size_bytes)
     ]
-    candidates$protected <- paste(
-      .st_normalize_path(fs::path_norm(candidates$artifact_path)),
-      candidates$version_id, sep = "\n") %in% protected_pins
+    # Version IDs are unique across the catalog, even after the store moves.
+    candidates$protected <- candidates$version_id %in% protected_pins
     candidates$reason <- ifelse(candidates$protected,
       "execution_reference", "policy")
     setorder(candidates, artifact_path, created_at)
