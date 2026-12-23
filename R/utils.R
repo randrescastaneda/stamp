@@ -64,7 +64,7 @@
   if (tolower(basename(path)) %in% tolower(basename(listed))) {
     cli::cli_abort(c(
       "The drive lists {.file {path}} but does not show it.",
-      "i" = "Nothing was changed. Please try again."
+      "i" = "Please try again."
     ))
   }
   TRUE
@@ -78,10 +78,10 @@
 #' can cut a file short without an error.
 #'
 #' @param from,to Character scalar paths. An existing `to` is replaced.
+#' @param size Size the copy must have.
 #' @return Invisibly returns `to`.
 #' @keywords internal
-.st_copy_file <- function(from, to) {
-  size <- file.size(from)
+.st_copy_file <- function(from, to, size = file.size(from)) {
   if (is.na(size)) {
     cli::cli_abort("The copy {.file {to}} is not complete. Source size unknown.")
   }

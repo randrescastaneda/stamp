@@ -9,7 +9,8 @@
   version_id,
   parents = NULL,
   alias = NULL,
-  formats = .st_sidecar_formats()
+  formats = .st_sidecar_formats(),
+  size_bytes = file.size(.st_artifact_path(rel_path, alias = alias))
 )
 }
 \arguments{
@@ -22,6 +23,8 @@
 \item{alias}{Optional alias.}
 
 \item{formats}{Sidecar format and extensions selected for this save.}
+
+\item{size_bytes}{Size recorded for the data file: the copy must have it.}
 }
 \value{
 Invisibly returns the version directory path.

@@ -918,6 +918,7 @@ st_lineage <- function(path, depth = 1L, alias = NULL) {
 #' @param parents Optional list of parent descriptors to write into parents.json.
 #' @param alias Optional alias.
 #' @param formats Sidecar format and extensions selected for this save.
+#' @param size_bytes Size recorded for the data file: the copy must have it.
 #' @return Invisibly returns the version directory path.
 #' @keywords internal
 .st_version_commit_files <- function(
@@ -925,7 +926,8 @@ st_lineage <- function(path, depth = 1L, alias = NULL) {
   version_id,
   parents = NULL,
   alias = NULL,
-  formats = .st_sidecar_formats()
+  formats = .st_sidecar_formats(),
+  size_bytes = file.size(.st_artifact_path(rel_path, alias = alias))
 ) {
   # Compute version directory using rel_path
   vdir <- .st_version_dir(rel_path, version_id, alias = alias)
@@ -946,7 +948,9 @@ st_lineage <- function(path, depth = 1L, alias = NULL) {
 
   # Readers with an exact version ID can bypass the catalog.
   temporary <- fs::path(vdir, "artifact.tmp")
-  .st_copy_file(.st_artifact_path(rel_path, alias = alias), temporary)
+  .st_copy_file(
+    .st_artifact_path(rel_path, alias = alias), temporary, size = size_bytes
+  )
   fs::file_move(temporary, fs::path(vdir, "artifact"))
   complete <- TRUE
 

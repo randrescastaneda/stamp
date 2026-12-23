@@ -147,6 +147,17 @@ st_batch_finish <- function(entries = list()) {
   batch$failed <- TRUE
   st_state_set(batch = batch)
 
+  # The last note added is the latest version in the catalog, so they go in
+  # the order of st_versions().
+  field <- function(name) {
+    vapply(batch$entries, function(note) note$version[[name]], character(1))
+  }
+  if (length(batch$entries)) {
+    notes_order <- order(field("created_at"), field("version_id"),
+      method = "radix")
+    batch$entries <- batch$entries[notes_order]
+  }
+
   # Two aliases may name the same store. Check every store before writing.
   paths <- vapply(batch$entries, `[[`, character(1), "catalog_path")
   by_store <- split(batch$entries, paths)

@@ -567,7 +567,7 @@ st_save <- function(
         commit_files = function(version_id) {
           .st_version_commit_files(
             rel_path, version_id, parents = parents, alias = versioning_alias,
-            formats = sidecars
+            formats = sidecars, size_bytes = meta$size_bytes
           )
         }
       )

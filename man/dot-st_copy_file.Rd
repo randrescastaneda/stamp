@@ -4,10 +4,12 @@
 \alias{.st_copy_file}
 \title{Copy one file (internal)}
 \usage{
-.st_copy_file(from, to)
+.st_copy_file(from, to, size = file.size(from))
 }
 \arguments{
 \item{from, to}{Character scalar paths. An existing \code{to} is replaced.}
+
+\item{size}{Size the copy must have.}
 }
 \value{
 Invisibly returns \code{to}.

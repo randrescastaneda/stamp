@@ -728,7 +728,7 @@ test_that("the version data file appears only after metadata and parents", {
   st_batch_start(store$alias)
   copy <- .st_copy_file
   during <- NULL
-  local_mocked_bindings(.st_copy_file = function(from, to) {
+  local_mocked_bindings(.st_copy_file = function(from, to, ...) {
     if (basename(from) == "x.csv") {
       writeLines(c("x", "1"), to)
       folder <- dirname(to)
@@ -738,7 +738,7 @@ test_that("the version data file appears only after metadata and parents", {
           alias = store$alias, verbose = FALSE), error = identity)
       )
     }
-    copy(from, to)
+    copy(from, to, ...)
   })
   saved <- st_save(data.frame(x = 1:5), "x.csv", parents = store$parents,
     alias = store$alias, verbose = FALSE)
@@ -896,4 +896,41 @@ test_that("after a failed finish nothing is saved until it is resolved", {
   fail_finish()
   expect_identical(st_batch_finish(st_batch_take()), 1L)
   expect_identical(st_latest("value.rds", alias = store$alias), again$version_id)
+})
+
+test_that("the newest save is the latest whatever the order of the notes", {
+  store <- local_batch_store()
+  st_batch_start(store$alias)
+  st_save(1, "value.rds", alias = store$alias, verbose = FALSE)
+  old <- st_batch_take()
+  second <- st_save(2, "value.rds", alias = store$alias, verbose = FALSE)
+  expect_identical(st_batch_finish(c(st_batch_take(), old)), 2L)
+  expect_identical(
+    st_latest("value.rds", alias = store$alias), second$version_id
+  )
+  artifacts <- batch_disk(store$alias)$artifacts
+  expect_identical(
+    artifacts[basename(path) == "value.rds"]$latest_version_id,
+    second$version_id
+  )
+})
+
+test_that("an old answer about the size stops the save", {
+  store <- local_batch_store()
+  live <- as.character(.st_artifact_path("value.rds", store$alias))
+  saved <- local({
+    info <- fs::file_info
+    local_mocked_bindings(file_info = function(path, ...) {
+      out <- info(path, ...)
+      if (identical(as.character(path), live)) out$size <- out$size - 1
+      out
+    }, .package = "fs")
+    st_save(1:9, "value.rds", alias = store$alias, verbose = FALSE)
+  })
+  expect_match(saved$error %||% "", "is not complete")
+  expect_true(is.na(st_latest("value.rds", alias = store$alias)))
+  saved <- st_save(1:9, "value.rds", alias = store$alias, verbose = FALSE)
+  versions <- st_versions("value.rds", alias = store$alias)
+  expect_identical(versions$version_id, saved$version_id)
+  expect_identical(versions$size_bytes, as.numeric(file.size(live)))
 })
