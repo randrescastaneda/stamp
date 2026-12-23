@@ -31,8 +31,9 @@
 #' `st_batch_finish()` checks each affected catalog against the start of
 #' the batch, adds the missing versions in one write per store and closes
 #' the batch. If it fails, the batch keeps the notes, even if some stores
-#' were updated, and refuses to read or save in its stores. Check the
-#' stores and call `st_batch_finish()` again in the same session. To give up
+#' were updated, and its stores refuse saves and anything that needs their
+#' list of versions. A live file or an exact version can still be read. Check
+#' the stores and call `st_batch_finish()` again in the same session. To give up
 #' instead, call `st_batch_take()`: it closes the batch, and later calls
 #' read the stores as they are. Notes of a closed batch cannot be recorded.
 #' Save those files again.
