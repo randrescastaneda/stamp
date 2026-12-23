@@ -1530,20 +1530,7 @@ st_should_save <- function(path, x = NULL, code = NULL, alias = NULL,
 .st_write_atomic <- function(obj, path, writer, overwrite = FALSE) {
   .st_dir_create(fs::path_dir(path))
 
-  # In a batch nothing reads a new file before the catalog names it, so it is
-  # written in place. A network drive then does one operation less. A file
-  # that already exists is always replaced in one step, below.
-  if (.st_batch_holds(path) && !file.exists(path)) {
-    complete <- FALSE
-    on.exit(if (!complete) unlink(path), add = TRUE)
-    writer(obj, path)
-    if (!file.exists(path)) {
-      stop("File not created: ", path, call. = FALSE)
-    }
-    complete <- TRUE
-    return(invisible(path))
-  }
-
+  # st_load() can read a live file before the catalog names it.
   tmp <- paste0(
     path,
     ".tmp-",

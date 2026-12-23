@@ -537,3 +537,105 @@ test_that("a new checksum cannot make a noncanonical receipt valid", {
       "invalid")
   }
 })
+
+test_that("a batch record writes only the ID and keeps the random seed", {
+  store <- portable_store()
+  local_stamp_state()
+  st_batch_start(store$alias)
+  saved <- st_save(1, "plain.rds", alias = store$alias, verbose = FALSE)
+  catalog <- .st_catalog_path(store$alias)
+  expect_false(file.exists(catalog))
+  expect_null(portable_id(store))
+  withr::local_seed(42L)
+  seed <- .Random.seed
+  portable_failure(store)
+  expect_identical(.Random.seed, seed)
+  disk <- .st_read_qs2(catalog)
+  expect_equal(nrow(disk$versions), 0L)
+  expect_true(.st_proof_string(disk$store_id))
+  expect_identical(portable_id(store), disk$store_id)
+  expect_identical(st_batch_finish(), 1L)
+  expect_identical(portable_id(store), disk$store_id)
+  expect_identical(st_latest("plain.rds", alias = store$alias), saved$version_id)
+})
+
+test_that("an ID recorded during the batch survives a missed catalog", {
+  store <- portable_store()
+  st_batch_start(store$alias)
+  portable_failure(store)
+  id <- portable_id(store)
+  st_save(1, "plain.rds", alias = store$alias, verbose = FALSE)
+  catalog <- as.character(.st_catalog_path(store$alias))
+  exists <- fs::file_exists
+  hidden <- FALSE
+  local_mocked_bindings(file_exists = function(path, ...) {
+    if (!hidden && identical(as.character(path), catalog)) {
+      hidden <<- TRUE
+      return(FALSE)
+    }
+    exists(path, ...)
+  }, .package = "fs")
+  expect_error(st_batch_finish(), "kept")
+  expect_true(hidden)
+  expect_identical(st_batch_finish(), 1L)
+  expect_identical(.st_read_qs2(catalog)$store_id, id)
+  expect_identical(st_execution_info("result.rds", alias = store$alias)$state,
+    "recorded")
+})
+
+test_that("a batch record refuses a catalog missing an earlier version", {
+  store <- portable_store()
+  st_save(1, "plain.rds", alias = store$alias, verbose = FALSE)
+  st_batch_start(store$alias)
+  catalog <- .st_catalog_path(store$alias)
+  unlink(catalog)
+  expect_error(portable_failure(store), "kept")
+  expect_false(file.exists(catalog))
+  expect_identical(st_batch_finish(), 0L)
+})
+
+test_that("workers seeing an empty store agree on its ID without locks", {
+  skip_on_os("windows")
+  store <- portable_store()
+  catalog <- .st_catalog_path(store$alias)
+  disk <- as.character(fs::file_info(dirname(catalog))$device_id)
+  st_state_set(disks_without_lock = disk)
+  st_batch_start(store$alias)
+  paths <- c("one.rds", "two.rds")
+  ids <- parallel::mclapply(paths, function(path) {
+    # Both readers see the same empty catalog even if one finishes first.
+    exists <- fs::file_exists
+    local_mocked_bindings(file_exists = function(path, ...) {
+      if (identical(path, catalog)) return(FALSE)
+      exists(path, ...)
+    }, .package = "fs")
+    portable_failure(store, portable_request(store, path))
+    receipt <- list.files(portable_dir(store, path), "^receipt[.]json$",
+      recursive = TRUE, full.names = TRUE)
+    jsonlite::read_json(receipt)$artifact$store
+  }, mc.cores = 2L)
+  expect_identical(ids[[1L]], ids[[2L]])
+  expect_identical(ids[[1L]], .st_read_qs2(catalog)$store_id)
+  states <- function() {
+    vapply(paths, function(path) {
+      st_execution_info(path, alias = store$alias)$state
+    }, character(1), USE.NAMES = FALSE)
+  }
+  expect_identical(states(), rep("recorded", 2L))
+  expect_identical(st_batch_finish(), 0L)
+  expect_identical(states(), rep("recorded", 2L))
+})
+
+test_that("a batch uses an ID already written to disk by another process", {
+  store <- portable_store()
+  st_batch_start(store$alias)
+  disk <- .st_catalog_empty()
+  disk$store_id <- "existing"
+  .st_catalog_write(disk, store$alias)
+  portable_failure(store)
+  expect_identical(portable_id(store), "existing")
+  expect_identical(st_batch_finish(), 0L)
+  expect_identical(portable_id(store), "existing")
+  expect_identical(st_execution_info("result.rds", alias = store$alias)$state,
+    "recorded")
+})

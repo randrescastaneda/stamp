@@ -12,35 +12,43 @@
 #' Save many files with one catalog update
 #'
 #' Between `st_batch_start()` and `st_batch_finish()`, [st_save()] writes the
-#' file, its sidecar and its version snapshot as usual, but does not touch
-#' the catalog of the stores in the batch. It keeps a note of the new
-#' version, which `st_batch_take()` returns. `st_batch_finish()` adds the
-#' notes to the catalogs, one write per store, and closes the batch.
+#' file, its sidecar and its version snapshot as usual. It keeps a note of
+#' the new version for the catalog. The first execution record can give the
+#' store an ID on disk, but the versions stay pending until the batch ends.
 #'
 #' The notes are plain lists, so a process forked from the session that
 #' opened the batch (for example with [parallel::mclapply()]) can save files,
 #' call `st_batch_take()` and return the notes with its result. Two processes
 #' must not save the same file in one batch.
 #'
-#' Until the batch is finished:
+#' Each process sees the versions known at the start plus its own saves.
+#' Until the batch finishes, [st_load()] can read a live file newer than
+#' the last recorded version. No other session should save to these stores.
 #'
-#' * the catalogs of its stores are read once, when it starts; a save sees
-#'   those, plus what the same process has saved;
-#' * no other session should save to these stores;
-#' * if the session ends, the new versions are not recorded. Their files are
-#'   there, and the next save of the same object records them, as after any
-#'   save that stopped half way.
+#' `st_batch_finish()` checks each affected catalog against the start of
+#' the batch, adds the missing versions in one write per store and closes
+#' the batch. If it fails, the batch keeps the notes, even if some stores
+#' were updated. Check the stores and call `st_batch_finish()` again in
+#' the same session. To withdraw the notes, call `st_batch_take()`.
+#'
+#' If the session ends, pending notes are lost. After a complete live file
+#' and its sidecar were written, an ordinary save of the same object can
+#' record the missing version. A save with a request can refuse to proceed
+#' if the live file disagrees with the retained version. Keep a copy of
+#' any new data needed, use [st_restore()] with `version = 0` to put the
+#' last recorded version back, then retry the save with the request.
 #'
 #' A batch needs the default retention policy (`retain_versions = Inf`),
 #' because pruning rewrites the catalog.
 #'
 #' @param alias Character vector of the aliases of the stores in the batch.
 #' @param entries List of notes returned by `st_batch_take()`, from this and
-#'   any other process, in one flat list. By default, those of this process.
+#'   any other process, in one flat list. Notes still held by this process
+#'   are included automatically.
 #' @return `st_batch_start()` and `st_batch_finish()` return, invisibly, the
-#'   aliases and the number of versions recorded. `st_batch_take()` returns
-#'   the notes of this process since the last call, as a list, and forgets
-#'   them.
+#'   aliases and the number of versions newly recorded by this call.
+#'   `st_batch_take()` returns the notes held by this process as a list
+#'   and forgets them.
 #' @family version-store
 #' @examples
 #' local({
@@ -74,13 +82,19 @@ st_batch_start <- function(alias) {
   }
 
   alias <- unique(alias)
-  catalogs <- lapply(alias, function(one) .st_catalog_read(alias = one))
-  names(catalogs) <- vapply(
-    alias,
-    function(one) as.character(.st_catalog_path(alias = one)),
-    character(1)
-  )
-  st_state_set(batch = list(catalogs = catalogs, entries = list()))
+  paths <- unique(vapply(alias, function(one) {
+    as.character(.st_catalog_path(alias = one))
+  }, character(1)))
+  catalogs <- lapply(paths, .st_catalog_read_disk)
+  names(catalogs) <- paths
+  # Forked workers inherit the same candidate even on a drive without locks.
+  candidates <- lapply(catalogs, function(catalog) {
+    catalog[["store_id"]] %||% .st_new_store_id()
+  })
+  st_state_set(batch = list(
+    start = data.table::copy(catalogs), catalogs = catalogs,
+    candidates = candidates, entries = list()
+  ))
 
   invisible(alias)
 }
@@ -101,36 +115,77 @@ st_batch_take <- function() {
 
 #' @rdname st_batch_start
 #' @export
-st_batch_finish <- function(entries = st_batch_take()) {
+st_batch_finish <- function(entries = list()) {
+  # An explicit st_batch_take() in the argument can change the batch.
   force(entries)
-  if (is.null(st_state_get("batch"))) {
+  batch <- st_state_get("batch")
+  if (is.null(batch)) {
     cli::cli_abort("No batch is open.")
   }
-  # Closed first: from here on the catalogs are read from the store.
-  st_state_set(batch = NULL)
+  batch$entries <- c(entries, batch$entries)
+  st_state_set(batch = batch)
 
-  recorded <- 0L
-  by_alias <- split(
-    entries,
-    vapply(entries, function(entry) entry$alias, character(1))
-  )
-  for (alias in names(by_alias)) {
-    catalog_path <- .st_catalog_path(alias = alias)
-    lock_path <- fs::path(fs::path_dir(catalog_path), "catalog.lock")
-    .st_with_lock(lock_path, {
-      cat <- .st_catalog_read(alias = alias)
-      known <- cat$versions$version_id
-      for (entry in by_alias[[alias]]) {
-        if (!entry$version$version_id %in% known) {
-          cat <- .st_catalog_add_entry(cat, entry)
-          recorded <- recorded + 1L
-        }
-      }
-      .st_catalog_write(cat, alias = alias)
-    })
+  # Two aliases may name the same store. Check every store before writing.
+  aliases <- vapply(batch$entries, function(entry) entry$alias, character(1))
+  paths <- vapply(unique(aliases), function(alias) {
+    as.character(.st_catalog_path(alias))
+  }, character(1))
+  by_store <- split(batch$entries, paths[aliases])
+  for (path in names(by_store)) {
+    .st_batch_read(path, by_store[[path]][[1L]]$alias)
   }
 
+  recorded <- 0L
+  for (path in names(by_store)) {
+    notes <- by_store[[path]]
+    alias <- notes[[1L]]$alias
+    lock_path <- fs::path(fs::path_dir(path), "catalog.lock")
+    .st_with_lock(lock_path, {
+      catalog <- .st_batch_read(path, alias)
+      ids <- vapply(notes, function(note) note$version$version_id, character(1))
+      missing <- !duplicated(ids) & !ids %in% catalog$versions$version_id
+      if (any(missing)) {
+        for (note in notes[missing]) {
+          catalog <- .st_catalog_add_entry(catalog, note)
+        }
+        .st_catalog_write(catalog, alias = alias)
+        recorded <- recorded + sum(missing)
+      }
+    })
+  }
+  st_state_set(batch = NULL)
   invisible(recorded)
+}
+
+# A missing catalog looks like a new store. Never replace known history.
+.st_batch_read <- function(path, alias) {
+  start <- st_state_get("batch")$start[[path]]
+  retry <- "Notes are kept. Check the store and call {.fn st_batch_finish} again."
+  if (is.null(start)) {
+    cli::cli_abort(c("Store {.val {alias}} is outside this batch.", "i" = retry))
+  }
+  catalog <- tryCatch(.st_catalog_read_disk(path), error = function(e) {
+    cli::cli_abort(c("Cannot read store {.val {alias}}.", "i" = retry),
+      parent = e)
+  })
+  if (!all(start$versions$version_id %in% catalog$versions$version_id) ||
+      (!is.null(start[["store_id"]]) &&
+       !identical(start[["store_id"]], catalog[["store_id"]]))) {
+    cli::cli_abort(c(
+      "Store {.val {alias}} is missing earlier versions or its original ID.",
+      "i" = retry
+    ))
+  }
+  .st_batch_know_id(path, catalog[["store_id"]])
+  catalog
+}
+
+# A store can get its ID during the batch: from then on, it must be there.
+.st_batch_know_id <- function(path, id) {
+  batch <- st_state_get("batch")
+  batch$start[[path]]$store_id <- id
+  st_state_set(batch = batch)
+  invisible(NULL)
 }
 
 # The catalog a batch read when it started, plus this process's saves. NULL

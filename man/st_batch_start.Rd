@@ -10,26 +10,26 @@ st_batch_start(alias)
 
 st_batch_take()
 
-st_batch_finish(entries = st_batch_take())
+st_batch_finish(entries = list())
 }
 \arguments{
 \item{alias}{Character vector of the aliases of the stores in the batch.}
 
 \item{entries}{List of notes returned by \code{st_batch_take()}, from this and
-any other process, in one flat list. By default, those of this process.}
+any other process, in one flat list. Notes still held by this process
+are included automatically.}
 }
 \value{
 \code{st_batch_start()} and \code{st_batch_finish()} return, invisibly, the
-aliases and the number of versions recorded. \code{st_batch_take()} returns
-the notes of this process since the last call, as a list, and forgets
-them.
+aliases and the number of versions newly recorded by this call.
+\code{st_batch_take()} returns the notes held by this process as a list
+and forgets them.
 }
 \description{
 Between \code{st_batch_start()} and \code{st_batch_finish()}, \code{\link[=st_save]{st_save()}} writes the
-file, its sidecar and its version snapshot as usual, but does not touch
-the catalog of the stores in the batch. It keeps a note of the new
-version, which \code{st_batch_take()} returns. \code{st_batch_finish()} adds the
-notes to the catalogs, one write per store, and closes the batch.
+file, its sidecar and its version snapshot as usual. It keeps a note of
+the new version for the catalog. The first execution record can give the
+store an ID on disk, but the versions stay pending until the batch ends.
 }
 \details{
 The notes are plain lists, so a process forked from the session that
@@ -37,15 +37,22 @@ opened the batch (for example with \code{\link[parallel:mclapply]{parallel::mcla
 call \code{st_batch_take()} and return the notes with its result. Two processes
 must not save the same file in one batch.
 
-Until the batch is finished:
-\itemize{
-\item the catalogs of its stores are read once, when it starts; a save sees
-those, plus what the same process has saved;
-\item no other session should save to these stores;
-\item if the session ends, the new versions are not recorded. Their files are
-there, and the next save of the same object records them, as after any
-save that stopped half way.
-}
+Each process sees the versions known at the start plus its own saves.
+Until the batch finishes, \code{\link[=st_load]{st_load()}} can read a live file newer than
+the last recorded version. No other session should save to these stores.
+
+\code{st_batch_finish()} checks each affected catalog against the start of
+the batch, adds the missing versions in one write per store and closes
+the batch. If it fails, the batch keeps the notes, even if some stores
+were updated. Check the stores and call \code{st_batch_finish()} again in
+the same session. To withdraw the notes, call \code{st_batch_take()}.
+
+If the session ends, pending notes are lost. After a complete live file
+and its sidecar were written, an ordinary save of the same object can
+record the missing version. A save with a request can refuse to proceed
+if the live file disagrees with the retained version. Keep a copy of
+any new data needed, use \code{\link[=st_restore]{st_restore()}} with \code{version = 0} to put the
+last recorded version back, then retry the save with the request.
 
 A batch needs the default retention policy (\code{retain_versions = Inf}),
 because pruning rewrites the catalog.

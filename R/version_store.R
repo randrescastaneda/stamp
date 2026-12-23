@@ -287,6 +287,11 @@
     in_batch$versions <- data.table::copy(in_batch$versions)
     return(in_batch)
   }
+  .st_catalog_read_disk(p)
+}
+
+# Batch checks and the first execution record need the published versions.
+.st_catalog_read_disk <- function(p) {
   cat <- if (fs::file_exists(p)) .st_read_qs2(p) else .st_catalog_empty()
   # Coerce to data.table invariant if loaded catalog used older data.frame layout
   if (!is.data.table(cat$artifacts)) {
@@ -1068,7 +1073,7 @@ st_lineage <- function(path, depth = 1L, alias = NULL) {
     )
   }
 
-  # In a batch the catalog is written once, when the batch is finished.
+  # In a batch versions are published only when the batch is finished.
   if (!is.null(.st_batch_catalog(catalog_path))) {
     entry <- new_entry(.st_catalog_read(alias = alias))
     if (!is.null(commit_files)) commit_files(entry$version$version_id)

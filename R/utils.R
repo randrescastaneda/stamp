@@ -55,18 +55,20 @@
 #' @return Invisibly returns `to`.
 #' @keywords internal
 .st_copy_file <- function(from, to) {
+  size <- file.size(from)
+  if (is.na(size)) {
+    cli::cli_abort("The copy {.file {to}} is not complete. Source size unknown.")
+  }
   input <- file(from, "rb")
   on.exit(close(input), add = TRUE)
   output <- file(to, "wb")
   output_open <- TRUE
   on.exit(if (output_open) close(output), add = TRUE)
 
-  size <- 0
   repeat {
     bytes <- readBin(input, "raw", n = 16L * 1024L^2)
     if (!length(bytes)) break
     writeBin(bytes, output)
-    size <- size + length(bytes)
   }
   close(output)
   output_open <- FALSE
