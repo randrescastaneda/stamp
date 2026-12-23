@@ -4,7 +4,13 @@
 \alias{.st_version_commit_files}
 \title{Commit artifact and sidecars into a version snapshot (internal)}
 \usage{
-.st_version_commit_files(rel_path, version_id, parents = NULL, alias = NULL)
+.st_version_commit_files(
+  rel_path,
+  version_id,
+  parents = NULL,
+  alias = NULL,
+  formats = .st_sidecar_formats()
+)
 }
 \arguments{
 \item{rel_path}{Relative path from alias root (includes filename).}
@@ -14,12 +20,14 @@
 \item{parents}{Optional list of parent descriptors to write into parents.json.}
 
 \item{alias}{Optional alias.}
+
+\item{formats}{Sidecar format and extensions selected for this save.}
 }
 \value{
 Invisibly returns the version directory path.
 }
 \description{
-Copy the artifact file, any sidecars, and write the parents snapshot into
-the version directory for the given \code{version_id}.
+Copy all selected sidecars and write the parents snapshot before giving
+the complete data file its final name in the version directory.
 }
 \keyword{internal}

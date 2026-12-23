@@ -13,8 +13,10 @@
 #'
 #' Between `st_batch_start()` and `st_batch_finish()`, [st_save()] writes the
 #' file, its sidecar and its version snapshot as usual. It keeps a note of
-#' the new version for the catalog. The first execution record can give the
-#' store an ID on disk, but the versions stay pending until the batch ends.
+#' the new version for the catalog until the batch ends. Saves with a
+#' request work the same way. Finish the batch before calling [st_rebuild()],
+#' [st_record_outcome()] or [st_prune_versions()] on these stores. Dry runs
+#' are allowed.
 #'
 #' The notes are plain lists, so a process forked from the session that
 #' opened the batch (for example with [parallel::mclapply()]) can save files,
@@ -39,7 +41,8 @@
 #' last recorded version back, then retry the save with the request.
 #'
 #' A batch needs the default retention policy (`retain_versions = Inf`),
-#' because pruning rewrites the catalog.
+#' because pruning rewrites the catalog. Automatic pruning is skipped for
+#' stores in the batch.
 #'
 #' @param alias Character vector of the aliases of the stores in the batch.
 #' @param entries List of notes returned by `st_batch_take()`, from this and
@@ -85,15 +88,13 @@ st_batch_start <- function(alias) {
   paths <- unique(vapply(alias, function(one) {
     as.character(.st_catalog_path(alias = one))
   }, character(1)))
-  catalogs <- lapply(paths, .st_catalog_read_disk)
+  catalogs <- lapply(paths, .st_catalog_read_disk, missing = NULL)
   names(catalogs) <- paths
-  # Forked workers inherit the same candidate even on a drive without locks.
-  candidates <- lapply(catalogs, function(catalog) {
-    catalog[["store_id"]] %||% .st_new_store_id()
-  })
+  present <- !vapply(catalogs, is.null, logical(1))
+  catalogs[!present] <- list(.st_catalog_empty())
   st_state_set(batch = list(
     start = data.table::copy(catalogs), catalogs = catalogs,
-    candidates = candidates, entries = list()
+    present = present, entries = list()
   ))
 
   invisible(alias)
@@ -126,11 +127,8 @@ st_batch_finish <- function(entries = list()) {
   st_state_set(batch = batch)
 
   # Two aliases may name the same store. Check every store before writing.
-  aliases <- vapply(batch$entries, function(entry) entry$alias, character(1))
-  paths <- vapply(unique(aliases), function(alias) {
-    as.character(.st_catalog_path(alias))
-  }, character(1))
-  by_store <- split(batch$entries, paths[aliases])
+  paths <- vapply(batch$entries, `[[`, character(1), "catalog_path")
+  by_store <- split(batch$entries, paths)
   for (path in names(by_store)) {
     .st_batch_read(path, by_store[[path]][[1L]]$alias)
   }
@@ -148,7 +146,10 @@ st_batch_finish <- function(entries = list()) {
         for (note in notes[missing]) {
           catalog <- .st_catalog_add_entry(catalog, note)
         }
-        .st_catalog_write(catalog, alias = alias)
+        .st_catalog_write(catalog, path = path)
+        # A retry must find even a catalog created by this partial finish.
+        batch$present[[path]] <- TRUE
+        st_state_set(batch = batch)
         recorded <- recorded + sum(missing)
       }
     })
@@ -159,33 +160,29 @@ st_batch_finish <- function(entries = list()) {
 
 # A missing catalog looks like a new store. Never replace known history.
 .st_batch_read <- function(path, alias) {
-  start <- st_state_get("batch")$start[[path]]
+  batch <- st_state_get("batch")
+  start <- batch$start[[path]]
   retry <- "Notes are kept. Check the store and call {.fn st_batch_finish} again."
   if (is.null(start)) {
     cli::cli_abort(c("Store {.val {alias}} is outside this batch.", "i" = retry))
   }
-  catalog <- tryCatch(.st_catalog_read_disk(path), error = function(e) {
+  catalog <- tryCatch({
+    .st_catalog_read_disk(path, missing = NULL)
+  }, error = function(e) {
     cli::cli_abort(c("Cannot read store {.val {alias}}.", "i" = retry),
       parent = e)
   })
-  if (!all(start$versions$version_id %in% catalog$versions$version_id) ||
+  if (is.null(catalog) && !batch$present[[path]]) return(.st_catalog_empty())
+  if (is.null(catalog) ||
+      !all(start$versions$version_id %in% catalog$versions$version_id) ||
       (!is.null(start[["store_id"]]) &&
        !identical(start[["store_id"]], catalog[["store_id"]]))) {
     cli::cli_abort(c(
-      "Store {.val {alias}} is missing earlier versions or its original ID.",
+      "Store {.val {alias}} lost its catalog, earlier versions or original ID.",
       "i" = retry
     ))
   }
-  .st_batch_know_id(path, catalog[["store_id"]])
   catalog
-}
-
-# A store can get its ID during the batch: from then on, it must be there.
-.st_batch_know_id <- function(path, id) {
-  batch <- st_state_get("batch")
-  batch$start[[path]]$store_id <- id
-  st_state_set(batch = batch)
-  invisible(NULL)
 }
 
 # The catalog a batch read when it started, plus this process's saves. NULL
@@ -203,21 +200,28 @@ st_batch_finish <- function(entries = list()) {
   batch <- st_state_get("batch")
   key <- as.character(catalog_path)
   batch$catalogs[[key]] <- .st_catalog_add_entry(batch$catalogs[[key]], entry)
+  entry$catalog_path <- key
   batch$entries <- c(batch$entries, list(entry))
   st_state_set(batch = batch)
 
   invisible(NULL)
 }
 
-# Is this the path of a file of a store in the open batch? The catalog and
-# the other files in the store's state folder do not count.
-.st_batch_holds <- function(path) {
-  batch <- st_state_get("batch")
-  if (is.null(batch)) {
-    return(FALSE)
+# These operations publish changes immediately, while batch saves are pending.
+.st_batch_refuse <- function(path = NULL, alias = NULL, auto_switch = FALSE) {
+  if (is.null(st_state_get("batch"))) return(invisible(NULL))
+  aliases <- if (is.null(path) || !is.null(alias)) {
+    alias %||% "default"
+  } else {
+    vapply(path, function(file) {
+      .st_normalize_user_path(file, verbose = FALSE,
+        auto_switch = auto_switch)$alias
+    }, character(1))
   }
-  states <- dirname(names(batch$catalogs))
-  path <- as.character(path)
-  any(startsWith(path, paste0(dirname(states), "/"))) &&
-    !any(startsWith(path, paste0(states, "/")))
+  for (one in unique(aliases)) {
+    if (!is.null(.st_batch_catalog(.st_catalog_path(one)))) {
+      cli::cli_abort("Finish the batch for store {.val {one}} first.")
+    }
+  }
+  invisible(NULL)
 }

@@ -376,11 +376,13 @@ st_save <- function(
   # Ensure storage directory exists (idempotent)
   .st_dir_create(fs::path_dir(storage_path))
 
-  # Write + sidecar + catalog under a best-effort file lock
+  # Only this store's batch promises one writer per file.
+  in_batch <- !is.null(.st_batch_catalog(.st_catalog_path(versioning_alias)))
+  with_lock <- if (in_batch) function(path, expr) force(expr) else .st_with_lock
   decision_error <- NULL
   save_error <- NULL
   out <- tryCatch(
-    .st_with_lock(storage_path, {
+    with_lock(storage_path, {
       # Change detection reads the live payload; serialize it with replacement.
       dec <- tryCatch({
         if (!modern && isTRUE(verbose)) {
@@ -476,6 +478,7 @@ st_save <- function(
       )
 
       # 2) Assemble sidecar metadata (needs size/file hash after the move)
+      sidecars <- .st_sidecar_formats()
       meta <- c(
         list(
           path = as.character(logical_path), # Store logical path in metadata
@@ -520,7 +523,7 @@ st_save <- function(
         meta$attrs$stamp <- list(
           protocol = "stamp-sidecar-v1",
           semantic = !is.null(semantic$schema), execution = !is.null(request),
-          sidecars = st_opts("meta_format", .get = TRUE) %||% "json"
+          sidecars = sidecars$format
         )
       }
 
@@ -535,7 +538,8 @@ st_save <- function(
       }
 
       # 3) Sidecar write (should be atomic inside the helper)
-      .st_write_sidecar(rel_path, meta, alias = versioning_alias)
+      .st_write_sidecar(rel_path, meta, alias = versioning_alias,
+        formats = sidecars)
 
       # Allocate the immutable ID and finish its snapshot under the catalog
       # lock before publishing the pointer, including same-clock collisions.
@@ -546,15 +550,13 @@ st_save <- function(
         content_hash = meta$content_hash,
         code_hash = meta$code_hash,
         created_at = meta$created_at,
-        sidecar_format = .st_sidecar_present(
-          rel_path,
-          alias = versioning_alias
-        ),
+        sidecar_format = sidecars$format,
         alias = versioning_alias,
         parents = parents,
         commit_files = function(version_id) {
           .st_version_commit_files(
-            rel_path, version_id, parents = parents, alias = versioning_alias
+            rel_path, version_id, parents = parents, alias = versioning_alias,
+            formats = sidecars
           )
         }
       )
@@ -563,7 +565,7 @@ st_save <- function(
       }
 
       # 5) Optional retention for this artifact
-      .st_apply_retention(rel_path, alias = versioning_alias)
+      if (!in_batch) .st_apply_retention(rel_path, alias = versioning_alias)
       if (modern &&
           !identical(.st_save_retained_pin(rel_path, versioning_alias), vid)) {
         cli::cli_abort("Saved version is not available after retention.")
@@ -1571,16 +1573,10 @@ st_should_save <- function(path, x = NULL, code = NULL, alias = NULL,
   # side-effect, e.g. `result <<- ...` inside a lock block).
   eval_env <- parent.frame()
 
-  # In a batch no two processes save the same file, so the files of its
-  # stores need no lock. See st_batch_start().
-  if (.st_batch_holds(path)) {
-    return(eval(substitute(expr), envir = eval_env))
-  }
-
   base <- normalizePath(path, winslash = "/", mustWork = FALSE)
   lockfile <- if (grepl("\\.lock$", base)) base else paste0(base, ".lock")
+  .st_dir_create(dirname(lockfile))
   if (requireNamespace("filelock", quietly = TRUE)) {
-    .st_dir_create(dirname(lockfile))
 
     # The answer is the same for every file of one disk, and each attempt
     # writes a file, so a disk that cannot lock is asked once per session.

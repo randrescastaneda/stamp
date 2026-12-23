@@ -3,10 +3,13 @@
 * `st_batch_start()`, `st_batch_take()` and `st_batch_finish()` let workers
   save different files at the same time. Finishing a batch checks each
   catalog and adds new versions once per store. A failed finish keeps the
-  notes for another try in the same session.
+  notes for another try in the same session. Finish the batch before
+  rebuilding, recording outcomes or pruning versions in those stores.
 * Saves make fewer requests to a network drive. A live file gets its final
   name only when complete. Each version copy must match the size of its
-  source before the version can be recorded.
+  source before the version can be recorded. Each version includes all
+  selected metadata files. A missing catalog is checked against the
+  folder listing before a new one is created.
 
 * New execution records work when the same store is opened at another
   address, with different capitalization or with another version of R.

@@ -4,10 +4,14 @@
 \alias{.st_catalog_write}
 \title{Write catalog to disk (internal)}
 \usage{
-.st_catalog_write(cat, alias = NULL)
+.st_catalog_write(cat, alias = NULL, path = .st_catalog_path(alias))
 }
 \arguments{
 \item{cat}{Catalog list to persist (with \code{artifacts} and \code{versions}).}
+
+\item{alias}{Store alias used when \code{path} is omitted.}
+
+\item{path}{Catalog address captured at save time for a batch.}
 }
 \value{
 Invisible path to the catalog file.

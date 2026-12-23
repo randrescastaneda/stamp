@@ -191,6 +191,9 @@ st_clear_builders <- function(path = NULL) {
 
 #' Rebuild planned artifacts in dependency order
 #'
+#' Unless `dry_run = TRUE`, finish any open [batch][st_batch_start()] that
+#' includes a store in the plan before rebuilding.
+#'
 #' @param plan A data.frame from \code{st_plan_rebuild(...)} with columns:
 #'   \code{level, path, reason, latest_version_before}.
 #'   Request-bearing plans additionally contain a request list-column and
@@ -262,6 +265,7 @@ st_clear_builders <- function(path = NULL) {
 #' @export
 st_rebuild <- function(plan, rebuild_fun = NULL, dry_run = FALSE) {
   stopifnot(is.data.frame(plan))
+  if (!isTRUE(dry_run)) .st_batch_refuse(plan$path, auto_switch = TRUE)
   if ("request" %in% names(plan)) {
     return(invisible(.st_rebuild_requests(plan, rebuild_fun, dry_run)))
   }

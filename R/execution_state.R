@@ -678,14 +678,6 @@
       matches <- identical(artifact, norm$artifact)
     } else {
       store <- .st_execution_catalog(norm$alias, .context)[["store_id"]]
-      # A worker may have published the first record since the batch began.
-      if (is.null(store)) {
-        path <- .st_catalog_path(norm$alias)
-        if (!is.null(.st_batch_catalog(path))) {
-          store <- .st_batch_read(path, norm$alias)[["store_id"]]
-          .context$catalogs[[norm$alias]]$store_id <- store
-        }
-      }
       matches <- .st_proof_string(store) &&
         identical(names(artifact), c("store", "path")) &&
         identical(artifact$store, store) && .st_proof_string(artifact$path) &&
@@ -774,14 +766,11 @@
   return(records)
 }
 
-.st_new_store_id <- function() {
-  secretbase::sha256(paste(.st_now_utc(), Sys.getpid(), tempfile(), sep = "|"))
-}
-
 .st_execution_append <- function(path, outcome, request, output = NULL,
                                  failure = NULL, alias = NULL,
                                  allow_deferred = FALSE) {
   norm <- .st_execution_path(path, alias)
+  .st_batch_refuse(alias = norm$alias)
   request <- .st_request_normalize(request, norm$alias, allow_deferred)
   if (!.st_proof_string(outcome) || !outcome %in% c("success_new",
       "success_unchanged", "failed_deterministic", "failed_external",
@@ -833,28 +822,14 @@
   catalog_path <- .st_catalog_path(norm$alias)
   lock <- fs::path(fs::path_dir(catalog_path), "catalog.lock")
   store <- .st_with_lock(lock, {
-    batch <- st_state_get("batch")
-    in_batch <- !is.null(batch$catalogs[[catalog_path]])
-    catalog <- if (in_batch) {
-      .st_batch_read(catalog_path, norm$alias)
-    } else {
-      .st_catalog_read(norm$alias)
-    }
+    catalog <- .st_catalog_read(norm$alias)
     if (!"store_id" %in% names(catalog)) {
-      catalog$store_id <- if (in_batch) {
-        batch$candidates[[catalog_path]]
-      } else {
-        .st_new_store_id()
-      }
+      catalog$store_id <- secretbase::sha256(
+        paste(.st_now_utc(), Sys.getpid(), tempfile(), sep = "|"))
       # Unlike .st_catalog_write(), this leaves R's random seed alone.
       temporary <- fs::file_temp(tmp_dir = fs::path_dir(catalog_path))
       .st_write_qs2(catalog, temporary)
       fs::file_move(temporary, catalog_path)
-    }
-    if (in_batch) {
-      batch$catalogs[[catalog_path]]$store_id <- catalog[["store_id"]]
-      st_state_set(batch = batch)
-      .st_batch_know_id(catalog_path, catalog[["store_id"]])
     }
     catalog[["store_id"]]
   })
@@ -982,7 +957,8 @@ st_execution_info <- function(path, receipt_id = NULL, alias = NULL) {
 #'
 #' This interface cannot publish success. Failure messages are preserved and
 #' never used to guess classification. A blocked observation does not supersede
-#' the preceding actual execution for failure/review precedence.
+#' the preceding actual execution for failure/review precedence. Finish any
+#' open [batch][st_batch_start()] for the store before recording an outcome.
 #' @param path Artifact logical path.
 #' @param outcome Either "failed" or "blocked".
 #' @param request Complete effective request as documented in
@@ -1026,6 +1002,7 @@ st_execution_info <- function(path, receipt_id = NULL, alias = NULL) {
 #' @export
 st_record_outcome <- function(path, outcome, request, failure = NULL,
                               alias = NULL) {
+  .st_batch_refuse(path, alias)
   if (!.st_proof_string(outcome) || !outcome %in% c("failed", "blocked")) {
     rlang::abort("Only failed or blocked facts may be recorded publicly.")
   }

@@ -291,8 +291,22 @@
 }
 
 # Batch checks and the first execution record need the published versions.
-.st_catalog_read_disk <- function(p) {
-  cat <- if (fs::file_exists(p)) .st_read_qs2(p) else .st_catalog_empty()
+.st_catalog_read_disk <- function(p, missing = .st_catalog_empty()) {
+  # A drive can miss one lookup. Only accept absence if the listing agrees.
+  if (is.na(fs::file_info(p)$type)) {
+    files <- tryCatch(fs::dir_ls(dirname(p), all = TRUE),
+      ENOENT = function(e) character())
+    files <- basename(files)
+    if (.Platform$OS.type == "windows") files <- tolower(files)
+    if (basename(p) %in% files) {
+      cli::cli_abort(c(
+        "The drive lists {.file {p}} but does not show the file.",
+        "i" = "The catalog was not changed. Please try again."
+      ))
+    }
+    return(missing)
+  }
+  cat <- .st_read_qs2(p)
   # Coerce to data.table invariant if loaded catalog used older data.frame layout
   if (!is.data.table(cat$artifacts)) {
     cat$artifacts <- as.data.table(cat$artifacts)
@@ -315,11 +329,12 @@
 #' directory and then moving it into place.
 #'
 #' @param cat Catalog list to persist (with `artifacts` and `versions`).
+#' @param alias Store alias used when `path` is omitted.
+#' @param path Catalog address captured at save time for a batch.
 #' @return Invisible path to the catalog file.
 #' @keywords internal
-.st_catalog_write <- function(cat, alias = NULL) {
-  p <- .st_catalog_path(alias = alias)
-  .st_write_atomic(cat, p, .st_write_qs2, overwrite = TRUE)
+.st_catalog_write <- function(cat, alias = NULL, path = .st_catalog_path(alias)) {
+  .st_write_atomic(cat, path, .st_write_qs2, overwrite = TRUE)
 }
 
 # Public API -------------------------------------------------------------------
@@ -908,53 +923,44 @@ st_lineage <- function(path, depth = 1L, alias = NULL) {
 
 #' Commit artifact and sidecars into a version snapshot (internal)
 #'
-#' Copy the artifact file, any sidecars, and write the parents snapshot into
-#' the version directory for the given `version_id`.
+#' Copy all selected sidecars and write the parents snapshot before giving
+#' the complete data file its final name in the version directory.
 #'
 #' @param rel_path Relative path from alias root (includes filename).
 #' @param version_id Version identifier for the snapshot.
 #' @param parents Optional list of parent descriptors to write into parents.json.
 #' @param alias Optional alias.
+#' @param formats Sidecar format and extensions selected for this save.
 #' @return Invisibly returns the version directory path.
 #' @keywords internal
 .st_version_commit_files <- function(
   rel_path,
   version_id,
   parents = NULL,
-  alias = NULL
+  alias = NULL,
+  formats = .st_sidecar_formats()
 ) {
   # Compute version directory using rel_path
   vdir <- .st_version_dir(rel_path, version_id, alias = alias)
   if (dir.exists(vdir)) {
     cli::cli_abort("Version snapshot {.field {version_id}} already exists; snapshots are immutable.")
   }
-  # The version folder is written in place. Nothing reads it until the
-  # catalog names it, and the catalog is written last; a folder left half
-  # written is removed here, and one left by a crash is never reused (see
-  # .st_catalog_new_entry()).
+  # A folder left by a crash is never reused (see .st_catalog_new_entry()).
   .st_dir_create(dirname(vdir))
   .st_dir_create(vdir)
   complete <- FALSE
   on.exit(if (!complete) unlink(vdir, recursive = TRUE), add = TRUE)
 
-  # Get actual artifact path for copying
-  artifact_path <- .st_artifact_path(rel_path, alias = alias)
-
-  # artifact copy
-  .st_copy_file(artifact_path, fs::path(vdir, "artifact"))
-
-  # sidecars (if present)
-  scj <- .st_sidecar_path(rel_path, "json", alias = alias)
-  scq <- .st_sidecar_path(rel_path, "qs2", alias = alias)
-  if (fs::file_exists(scj)) {
-    .st_copy_file(scj, fs::path(vdir, "sidecar.json"))
+  for (ext in formats$extensions) {
+    from <- .st_sidecar_path(rel_path, ext, alias = alias)
+    .st_copy_file(from, fs::path(vdir, paste0("sidecar.", ext)))
   }
-  if (fs::file_exists(scq)) {
-    .st_copy_file(scq, fs::path(vdir, "sidecar.qs2"))
-  }
-
-  # parents snapshot
   .st_version_write_parents(vdir, parents)
+
+  # Readers with an exact version ID can bypass the catalog.
+  temporary <- fs::path(vdir, "artifact.tmp")
+  .st_copy_file(.st_artifact_path(rel_path, alias = alias), temporary)
+  fs::file_move(temporary, fs::path(vdir, "artifact"))
   complete <- TRUE
 
   invisible(vdir)

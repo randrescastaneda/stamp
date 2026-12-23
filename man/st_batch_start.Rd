@@ -28,8 +28,10 @@ and forgets them.
 \description{
 Between \code{st_batch_start()} and \code{st_batch_finish()}, \code{\link[=st_save]{st_save()}} writes the
 file, its sidecar and its version snapshot as usual. It keeps a note of
-the new version for the catalog. The first execution record can give the
-store an ID on disk, but the versions stay pending until the batch ends.
+the new version for the catalog until the batch ends. Saves with a
+request work the same way. Finish the batch before calling \code{\link[=st_rebuild]{st_rebuild()}},
+\code{\link[=st_record_outcome]{st_record_outcome()}} or \code{\link[=st_prune_versions]{st_prune_versions()}} on these stores. Dry runs
+are allowed.
 }
 \details{
 The notes are plain lists, so a process forked from the session that
@@ -55,7 +57,8 @@ any new data needed, use \code{\link[=st_restore]{st_restore()}} with \code{vers
 last recorded version back, then retry the save with the request.
 
 A batch needs the default retention policy (\code{retain_versions = Inf}),
-because pruning rewrites the catalog.
+because pruning rewrites the catalog. Automatic pruning is skipped for
+stores in the batch.
 }
 \examples{
 local({

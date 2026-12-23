@@ -140,21 +140,25 @@ test_that("a batch refuses what it cannot do", {
   expect_error(st_batch_start(store$alias), "retain_versions")
 })
 
-test_that("in a batch only the files of its stores go without a lock", {
-  root <- withr::local_tempdir()
-  st_init(file.path(root, "inside"), alias = "batch_inside", verbose = FALSE)
-  st_init(file.path(root, "outside"), alias = "batch_outside", verbose = FALSE)
-  file_in <- function(alias, name) {
-    file.path(st_alias_get(alias)$root, name)
-  }
-  expect_false(.st_batch_holds(file_in("batch_inside", "a.qs2")))
-
-  st_batch_start("batch_inside")
-  expect_true(.st_batch_holds(file_in("batch_inside", "a.qs2")))
-  expect_false(.st_batch_holds(file_in("batch_inside", ".stamp/catalog.lock")))
-  expect_false(.st_batch_holds(file_in("batch_outside", "a.qs2")))
-  st_batch_finish()
-  expect_false(.st_batch_holds(file_in("batch_inside", "a.qs2")))
+test_that("a nested store outside the batch keeps both locks", {
+  skip_if_not_installed("filelock")
+  local_stamp_state()
+  root <- local_alias("outer")
+  st_init(file.path(root, "inner"), alias = "inner", verbose = FALSE)
+  locked <- character()
+  lock <- filelock::lock
+  local_mocked_bindings(lock = function(path, ...) {
+    locked <<- c(locked, basename(path))
+    lock(path, ...)
+  }, .package = "filelock")
+  st_batch_start("outer")
+  st_save(1, "outside.rds", alias = "inner", verbose = FALSE)
+  expect_identical(locked, c("outside.rds.lock", "catalog.lock"))
+  locked <- character()
+  st_save(1, "inside.rds", alias = "outer", verbose = FALSE)
+  expect_length(locked, 0L)
+  expect_identical(st_batch_finish(), 1L)
+  expect_identical(locked, "catalog.lock")
 })
 
 test_that("a version copy that is cut short stops the save", {
@@ -301,14 +305,14 @@ test_that("a missing second catalog stops all writes and keeps both notes", {
   notes <- batch_pair()
   notes <- c(notes, st_batch_take())
   second <- .st_catalog_path("second")
-  real_exists <- fs::file_exists
+  info <- fs::file_info
   hidden <- FALSE
-  local_mocked_bindings(file_exists = function(path, ...) {
+  local_mocked_bindings(file_info = function(path, ...) {
     if (!hidden && identical(as.character(path), as.character(second))) {
       hidden <<- TRUE
-      return(FALSE)
+      return(info(tempfile()))
     }
-    real_exists(path, ...)
+    info(path, ...)
   }, .package = "fs")
   expect_error(st_batch_finish(notes), "second(.|\n)*kept(.|\n)*st_batch_finish")
   expect_true(hidden)
@@ -378,12 +382,12 @@ test_that("a write failure keeps all notes for a retry without arguments", {
   notes <- c(notes, st_batch_take())
   write <- .st_catalog_write
   failed <- FALSE
-  local_mocked_bindings(.st_catalog_write = function(cat, alias) {
-    if (!failed && alias == "second") {
+  local_mocked_bindings(.st_catalog_write = function(cat, path) {
+    if (!failed && path == .st_catalog_path("second")) {
       failed <<- TRUE
       stop("drive unavailable")
     }
-    write(cat, alias)
+    write(cat, path = path)
   })
   expect_error(st_batch_finish(notes), "drive unavailable")
   expect_equal(nrow(batch_disk("first")$versions), 2L)
@@ -397,6 +401,7 @@ test_that("an outside note is refused before any catalog is written", {
   st_init(withr::local_tempdir(), alias = "third", verbose = FALSE)
   other <- notes[[1L]]
   other$alias <- "third"
+  other$catalog_path <- as.character(.st_catalog_path("third"))
   expect_error(st_batch_finish(c(notes, list(other))), "third")
   expect_equal(nrow(batch_disk("first")$versions), 1L)
   expect_equal(nrow(batch_disk("second")$versions), 1L)
@@ -517,4 +522,261 @@ test_that("a request refuses an unrecorded change until restore and retry", {
   expect_identical(st_latest("value.rds", alias = store$alias), saved$version_id)
   expect_identical(st_load("value.rds", version = 0, alias = store$alias,
     verbose = FALSE), 2)
+})
+
+# A missing answer to one query must agree with the directory listing.
+miss_catalog <- function(alias, expr, error = FALSE) {
+  catalog <- as.character(.st_catalog_path(alias))
+  info <- fs::file_info
+  exists <- fs::file_exists
+  missed <- FALSE
+  miss <- function(path) {
+    if (missed || !identical(as.character(path), catalog)) return(FALSE)
+    missed <<- TRUE
+    TRUE
+  }
+  local_mocked_bindings(
+    file_info = function(path, ...) {
+      if (!miss(path)) return(info(path, ...))
+      if (error) stop("drive error")
+      info(tempfile())
+    },
+    file_exists = function(path, ...) {
+      if (miss(path)) return(FALSE)
+      exists(path, ...)
+    }, .package = "fs"
+  )
+  force(expr)
+}
+
+test_that("a listed catalog cannot disappear at batch start", {
+  store <- local_batch_store()
+  expect_error(miss_catalog(store$alias, st_batch_start(store$alias)),
+    "try again", ignore.case = TRUE)
+  expect_null(st_state_get("batch"))
+  expect_equal(nrow(batch_disk(store$alias)$versions), 1L)
+})
+
+test_that("an ordinary save protects a listed catalog and reports drive errors", {
+  store <- local_batch_store()
+  for (error in c(FALSE, TRUE)) {
+    result <- miss_catalog(store$alias, st_save(1, paste0(error, ".rds"),
+      alias = store$alias, verbose = FALSE), error)
+    expect_null(result$version_id)
+    expect_match(result$error %||% "", if (error) "drive error" else "try again",
+      ignore.case = TRUE)
+    expect_identical(batch_disk(store$alias)$versions$version_id,
+      store$parents[[1L]]$version_id)
+  }
+})
+
+test_that("queries allow a missing state folder and writers create it first", {
+  root <- local_alias("fresh")
+  state <- dirname(.st_catalog_path("fresh"))
+  st_state_set(disks_without_lock = as.character(fs::file_info(root)$device_id))
+  unlink(state, recursive = TRUE)
+  expect_true(is.na(st_latest("new.rds", alias = "fresh")))
+  st_batch_start("fresh")
+  expect_false(dir.exists(state))
+  st_save(1, "new.rds", alias = "fresh", verbose = FALSE)
+  expect_identical(st_batch_finish(), 1L)
+  expect_true(file.exists(.st_catalog_path("fresh")))
+
+  no_lock <- audit_local_function(.st_with_lock,
+    bindings = list(requireNamespace = function(...) FALSE))
+  empty <- file.path(root, "empty")
+  expect_true(no_lock(file.path(empty, "catalog.lock"), dir.exists(empty)))
+})
+
+test_that("an empty catalog present at the start must still be there", {
+  local_alias("empty")
+  .st_catalog_write(.st_catalog_empty(), "empty")
+  st_batch_start("empty")
+  st_save(1, "new.rds", alias = "empty", verbose = FALSE)
+  catalog <- .st_catalog_path("empty")
+  unlink(catalog)
+  expect_error(st_batch_finish(), "kept")
+  expect_false(file.exists(catalog))
+  expect_length(st_batch_take(), 1L)
+})
+
+test_that("a first catalog written during a partial finish must survive retry", {
+  local_stamp_state()
+  root <- withr::local_tempdir()
+  for (alias in c("first", "second")) {
+    st_init(file.path(root, alias), alias = alias, verbose = FALSE)
+  }
+  st_batch_start(c("first", "second"))
+  for (alias in c("first", "second")) {
+    st_save(1, "new.rds", alias = alias, verbose = FALSE)
+  }
+  local({
+    write <- .st_write_qs2
+    local_mocked_bindings(.st_write_qs2 = function(x, path) {
+      if (dirname(path) == dirname(.st_catalog_path("second"))) stop("cut")
+      write(x, path)
+    })
+    expect_error(st_batch_finish(), "cut")
+  })
+  first <- .st_catalog_path("first")
+  expect_true(file.exists(first))
+  unlink(first)
+  expect_error(st_batch_finish(), "kept")
+  expect_false(file.exists(first))
+  expect_false(file.exists(.st_catalog_path("second")))
+  expect_length(st_batch_take(), 2L)
+})
+
+test_that("switching the default store cannot redirect pending notes", {
+  local_alias("left")
+  local_alias("right")
+  st_batch_start(c("left", "right"))
+  st_switch("left")
+  left <- st_save(1, "left.rds", verbose = FALSE)
+  st_switch("right")
+  right <- st_save(2, "right.rds", verbose = FALSE)
+  expect_identical(st_batch_finish(), 2L)
+  expect_identical(st_latest("left.rds", alias = "left"), left$version_id)
+  expect_identical(st_latest("right.rds", alias = "right"), right$version_id)
+  expect_true(is.na(st_latest("left.rds", alias = "right")))
+
+  st_batch_start("default")
+  saved <- st_save(3, "again.rds", verbose = FALSE)
+  st_switch("left")
+  expect_identical(st_batch_finish(), 1L)
+  expect_identical(st_latest("again.rds", alias = "right"), saved$version_id)
+})
+
+test_that("a note with a foreign address is rejected even with a local alias", {
+  store <- local_batch_store()
+  st_batch_start(store$alias)
+  st_save(1, "new.rds", alias = store$alias, verbose = FALSE)
+  notes <- st_batch_take()
+  notes[[1L]]$catalog_path <- file.path(store$root, "other", "catalog.qs2")
+  expect_error(st_batch_finish(notes), "outside")
+  expect_equal(nrow(batch_disk(store$alias)$versions), 1L)
+  expect_identical(st_batch_take(), notes)
+})
+
+test_that("each chosen sidecar is required before a note is made", {
+  store <- local_batch_store()
+  st_batch_start(store$alias)
+  commit <- .st_version_commit_files
+  local_mocked_bindings(.st_version_commit_files = function(rel_path, ...) {
+    unlink(.st_sidecar_path(rel_path, missing, store$alias))
+    commit(rel_path, ...)
+  })
+  for (format in c("json", "qs2", "both")) {
+    suppressMessages(st_opts(meta_format = format))
+    for (missing in if (format == "both") c("json", "qs2") else format) {
+      file <- paste0(format, missing, ".rds")
+      saved <- st_save(1, file, alias = store$alias, verbose = FALSE)
+      expect_null(saved$version_id)
+      expect_match(saved$error %||% "", "not complete")
+      expect_length(st_batch_take(), 0L)
+      versions <- dirname(.st_version_dir(file, "id", store$alias))
+      expect_length(list.dirs(versions, recursive = FALSE), 0L)
+    }
+  }
+  expect_identical(st_batch_finish(), 0L)
+})
+
+test_that("changing sidecar formats copies and records only the chosen files", {
+  store <- local_batch_store()
+  st_batch_start(store$alias)
+  formats <- c("json", "qs2", "json", "both", "qs2")
+  for (i in seq_along(formats)) {
+    format <- formats[[i]]
+    suppressMessages(st_opts(meta_format = format))
+    saved <- st_save(i, "v.rds", alias = store$alias, verbose = FALSE)
+    version <- .st_version_dir("v.rds", saved$version_id, store$alias)
+    wanted <- if (format == "both") c("json", "qs2") else format
+    expect_setequal(list.files(version, "^sidecar"), paste0("sidecar.", wanted))
+    for (ext in c("json", "qs2")) {
+      live <- .st_sidecar_path("v.rds", ext, store$alias)
+      expect_identical(file.exists(live), ext %in% wanted)
+    }
+  }
+  expect_identical(st_batch_finish(), length(formats))
+  expect_identical(tail(batch_disk(store$alias)$versions$sidecar_format, 5),
+    formats)
+})
+
+test_that("a stale sidecar that survives removal stops the save", {
+  store <- local_batch_store()
+  suppressMessages(st_opts(meta_format = "json"))
+  st_save(1, "old.rds", alias = store$alias, verbose = FALSE)
+  suppressMessages(st_opts(meta_format = "qs2"))
+  st_batch_start(store$alias)
+  stale <- .st_sidecar_path("old.rds", "json", store$alias)
+  writer <- audit_local_function(.st_write_sidecar,
+    bindings = list(unlink = function(...) 0L))
+  local_audit_binding(".st_write_sidecar", writer)
+  remove <- fs::file_delete
+  local_mocked_bindings(file_delete = function(path) {
+    if (path != stale) remove(path)
+  }, .package = "fs")
+  saved <- st_save(2, "old.rds", alias = store$alias, verbose = FALSE)
+  expect_true(file.exists(stale))
+  expect_null(saved$version_id)
+  expect_match(saved$error %||% "", "remove")
+  expect_identical(st_batch_finish(), 0L)
+})
+
+test_that("the version data file appears only after metadata and parents", {
+  store <- local_batch_store()
+  st_batch_start(store$alias)
+  copy <- .st_copy_file
+  during <- NULL
+  local_mocked_bindings(.st_copy_file = function(from, to) {
+    if (basename(from) == "x.csv") {
+      writeLines(c("x", "1"), to)
+      folder <- dirname(to)
+      during <<- list(
+        files = list.files(folder),
+        result = tryCatch(st_load_version("x.csv", basename(folder),
+          alias = store$alias, verbose = FALSE), error = identity)
+      )
+    }
+    copy(from, to)
+  })
+  saved <- st_save(data.frame(x = 1:5), "x.csv", parents = store$parents,
+    alias = store$alias, verbose = FALSE)
+  expect_true("sidecar.json" %in% during$files)
+  expect_true("parents.json" %in% during$files)
+  expect_false("artifact" %in% during$files)
+  expect_s3_class(during$result, "error")
+  expect_identical(st_batch_finish(), 1L)
+  expect_equal(nrow(st_load_version("x.csv", saved$version_id,
+    alias = store$alias, verbose = FALSE)), 5L)
+})
+
+test_that("a batch allows pruning previews and refuses real pruning", {
+  store <- local_batch_store()
+  st_save(1, "parent.rds", alias = store$alias, verbose = FALSE)
+  st_batch_start(store$alias)
+  prune <- function(dry) {
+    suppressMessages(st_prune_versions(policy = 1L, dry_run = dry,
+      alias = store$alias))
+  }
+  expect_equal(nrow(prune(TRUE)), 1L)
+  expect_error(prune(FALSE), "batch")
+  expect_equal(nrow(batch_disk(store$alias)$versions), 2L)
+  st_save(3, "new.rds", alias = store$alias, verbose = FALSE)
+  expect_identical(st_batch_finish(), 1L)
+  expect_equal(nrow(prune(FALSE)), 1L)
+  expect_equal(nrow(st_versions("parent.rds", alias = store$alias)), 1L)
+})
+
+test_that("an option change cannot prune pending versions automatically", {
+  store <- local_batch_store()
+  st_batch_start(store$alias)
+  suppressMessages(st_opts(retain_versions = 1L))
+  saved <- suppressMessages(st_save(1, "parent.rds", alias = store$alias,
+    verbose = FALSE))
+  expect_false(is.null(saved$version_id))
+  expect_identical(batch_disk(store$alias)$versions$version_id,
+    store$parents[[1L]]$version_id)
+  expect_identical(st_batch_finish(), 1L)
+  expect_equal(nrow(st_versions("parent.rds", alias = store$alias)), 2L)
 })

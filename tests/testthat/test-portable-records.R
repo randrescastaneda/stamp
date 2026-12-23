@@ -538,104 +538,67 @@ test_that("a new checksum cannot make a noncanonical receipt valid", {
   }
 })
 
-test_that("a batch record writes only the ID and keeps the random seed", {
+test_that("a batch refuses outcomes but still saves with a request", {
   store <- portable_store()
-  local_stamp_state()
   st_batch_start(store$alias)
-  saved <- st_save(1, "plain.rds", alias = store$alias, verbose = FALSE)
-  catalog <- .st_catalog_path(store$alias)
-  expect_false(file.exists(catalog))
+  expect_error(portable_failure(store), "batch")
+  expect_false(file.exists(.st_catalog_path(store$alias)))
+  expect_false(dir.exists(portable_dir(store)))
+  request <- portable_request(store, "value.rds")
+  saved <- st_save(1, request$path, request = request, alias = store$alias,
+    verbose = FALSE)
+  expect_false(file.exists(.st_catalog_path(store$alias)))
+  expect_identical(st_batch_finish(), 1L)
+  expect_identical(st_latest(request$path, alias = store$alias), saved$version_id)
   expect_null(portable_id(store))
-  withr::local_seed(42L)
-  seed <- .Random.seed
   portable_failure(store)
-  expect_identical(.Random.seed, seed)
-  disk <- .st_read_qs2(catalog)
-  expect_equal(nrow(disk$versions), 0L)
-  expect_true(.st_proof_string(disk$store_id))
-  expect_identical(portable_id(store), disk$store_id)
-  expect_identical(st_batch_finish(), 1L)
-  expect_identical(portable_id(store), disk$store_id)
-  expect_identical(st_latest("plain.rds", alias = store$alias), saved$version_id)
-})
-
-test_that("an ID recorded during the batch survives a missed catalog", {
-  store <- portable_store()
-  st_batch_start(store$alias)
-  portable_failure(store)
-  id <- portable_id(store)
-  st_save(1, "plain.rds", alias = store$alias, verbose = FALSE)
-  catalog <- as.character(.st_catalog_path(store$alias))
-  exists <- fs::file_exists
-  hidden <- FALSE
-  local_mocked_bindings(file_exists = function(path, ...) {
-    if (!hidden && identical(as.character(path), catalog)) {
-      hidden <<- TRUE
-      return(FALSE)
-    }
-    exists(path, ...)
-  }, .package = "fs")
-  expect_error(st_batch_finish(), "kept")
-  expect_true(hidden)
-  expect_identical(st_batch_finish(), 1L)
-  expect_identical(.st_read_qs2(catalog)$store_id, id)
   expect_identical(st_execution_info("result.rds", alias = store$alias)$state,
     "recorded")
 })
 
-test_that("a batch record refuses a catalog missing an earlier version", {
-  store <- portable_store()
-  st_save(1, "plain.rds", alias = store$alias, verbose = FALSE)
-  st_batch_start(store$alias)
-  catalog <- .st_catalog_path(store$alias)
-  unlink(catalog)
-  expect_error(portable_failure(store), "kept")
-  expect_false(file.exists(catalog))
-  expect_identical(st_batch_finish(), 0L)
-})
-
-test_that("workers seeing an empty store agree on its ID without locks", {
-  skip_on_os("windows")
-  store <- portable_store()
-  catalog <- .st_catalog_path(store$alias)
-  disk <- as.character(fs::file_info(dirname(catalog))$device_id)
-  st_state_set(disks_without_lock = disk)
-  st_batch_start(store$alias)
-  paths <- c("one.rds", "two.rds")
-  ids <- parallel::mclapply(paths, function(path) {
-    # Both readers see the same empty catalog even if one finishes first.
-    exists <- fs::file_exists
-    local_mocked_bindings(file_exists = function(path, ...) {
-      if (identical(path, catalog)) return(FALSE)
-      exists(path, ...)
-    }, .package = "fs")
-    portable_failure(store, portable_request(store, path))
-    receipt <- list.files(portable_dir(store, path), "^receipt[.]json$",
-      recursive = TRUE, full.names = TRUE)
-    jsonlite::read_json(receipt)$artifact$store
-  }, mc.cores = 2L)
-  expect_identical(ids[[1L]], ids[[2L]])
-  expect_identical(ids[[1L]], .st_read_qs2(catalog)$store_id)
-  states <- function() {
-    vapply(paths, function(path) {
-      st_execution_info(path, alias = store$alias)$state
-    }, character(1), USE.NAMES = FALSE)
+test_that("a rebuild checks the whole plan before running any builder", {
+  root <- withr::local_tempdir()
+  local_stamp_state()
+  outside <- portable_store(file.path(root, "a"))
+  inside <- portable_store(file.path(root, "b"))
+  first <- portable_request(outside)
+  second <- portable_request(inside)
+  plan <- st_plan_rebuild(c(first$path, second$path), include_targets = TRUE,
+    requests = list(first, second))
+  called <- 0L
+  build <- function(path, parents) {
+    called <<- called + 1L
+    list(x = 1:3, format = "rds")
   }
-  expect_identical(states(), rep("recorded", 2L))
+  st_batch_start(inside$alias)
+  expect_identical(st_rebuild(plan, build, dry_run = TRUE)$status,
+    rep("dry_run", 2L))
+  expect_error(st_rebuild(plan, build), "batch")
+  plain <- data.frame(level = 1:2, path = c(first$path, second$path),
+    reason = "test")
+  expect_error(suppressMessages(st_rebuild(plain, build)), "batch")
+  expect_identical(called, 0L)
+  expect_false(dir.exists(portable_dir(outside)))
+  expect_false(dir.exists(portable_dir(inside)))
+  portable_build(first)
+  portable_failure(outside, portable_request(outside, "other.rds"))
   expect_identical(st_batch_finish(), 0L)
-  expect_identical(states(), rep("recorded", 2L))
+  portable_build(second)
 })
 
-test_that("a batch uses an ID already written to disk by another process", {
+test_that("one format decision covers the request, live files and version", {
   store <- portable_store()
-  st_batch_start(store$alias)
-  disk <- .st_catalog_empty()
-  disk$store_id <- "existing"
-  .st_catalog_write(disk, store$alias)
-  portable_failure(store)
-  expect_identical(portable_id(store), "existing")
-  expect_identical(st_batch_finish(), 0L)
-  expect_identical(portable_id(store), "existing")
-  expect_identical(st_execution_info("result.rds", alias = store$alias)$state,
-    "recorded")
+  request <- portable_request(store)
+  write <- .st_write_sidecar
+  local_mocked_bindings(.st_write_sidecar = function(...) {
+    suppressMessages(st_opts(meta_format = "qs2"))
+    write(...)
+  })
+  saved <- st_save(1, request$path, request = request, alias = store$alias,
+    verbose = FALSE)
+  expect_identical(saved$metadata$attrs$stamp$sidecars, "json")
+  expect_identical(.st_sidecar_present("result.rds", store$alias), "json")
+  expect_identical(st_versions("result.rds", store$alias)$sidecar_format, "json")
+  folder <- .st_version_dir("result.rds", saved$version_id, store$alias)
+  expect_identical(list.files(folder, "^sidecar"), "sidecar.json")
 })

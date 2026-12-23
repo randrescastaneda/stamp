@@ -30,7 +30,8 @@ is NULL; recording an outcome cannot manufacture a usable version pin.
 \description{
 This interface cannot publish success. Failure messages are preserved and
 never used to guess classification. A blocked observation does not supersede
-the preceding actual execution for failure/review precedence.
+the preceding actual execution for failure/review precedence. Finish any
+open \link[=st_batch_start]{batch} for the store before recording an outcome.
 }
 \examples{
 local({

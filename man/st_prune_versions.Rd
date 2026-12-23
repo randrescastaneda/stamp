@@ -30,7 +30,8 @@ protected and reason. Protected candidates have reason
 cases return an empty data.frame without columns.
 }
 \description{
-Prune stored versions according to a retention policy
+Finish any open \link[=st_batch_start]{batch} for the store before pruning.
+A preview (\code{dry_run = TRUE}) is allowed during the batch.
 }
 \details{
 \strong{Retention policy semantics}

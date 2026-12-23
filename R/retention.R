@@ -2,6 +2,9 @@
 
 #' Prune stored versions according to a retention policy
 #'
+#' Finish any open [batch][st_batch_start()] for the store before pruning.
+#' A preview (`dry_run = TRUE`) is allowed during the batch.
+#'
 #' @param path Optional character vector of artifact logical paths to restrict pruning.
 #'   If NULL (default), applies the policy to all artifacts in the catalog.
 #' @param policy One of:
@@ -86,6 +89,8 @@ st_prune_versions <- function(
   alias = NULL
 ) {
   stopifnot(is.logical(dry_run), length(dry_run) == 1L, !is.na(dry_run))
+
+  if (!dry_run) .st_batch_refuse(path, alias)
 
   # Normalize the policy using the internal helper (single source of truth)
   pol <- .st_normalize_policy(policy)

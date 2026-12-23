@@ -395,6 +395,13 @@ st_formats <- function() {
   fs::path(sc_dir, paste0(filename, ".stmeta.", ext))
 }
 
+# The live files, snapshot and catalog must agree even if options change.
+.st_sidecar_formats <- function() {
+  format <- st_opts("meta_format", .get = TRUE) %||% "json"
+  extensions <- if (format == "both") c("json", "qs2") else format
+  list(format = format, extensions = extensions)
+}
+
 #' Write sidecar metadata (internal)
 #'
 #' Write `meta` (a list) as sidecar(s) for a file. The file(s) are first
@@ -408,10 +415,9 @@ st_formats <- function() {
 #' @param alias Optional alias.
 #' @keywords internal
 #' @noRd
-.st_write_sidecar <- function(rel_path, meta, alias = NULL) {
-  fmt <- st_opts("meta_format", .get = TRUE) %||% "json"
-
-  if (fmt %in% c("json", "both")) {
+.st_write_sidecar <- function(rel_path, meta, alias = NULL,
+                              formats = .st_sidecar_formats()) {
+  if ("json" %in% formats$extensions) {
     scj <- .st_sidecar_path(rel_path, ext = "json", alias = alias)
     .st_write_atomic(
       meta, scj, overwrite = TRUE,
@@ -421,16 +427,17 @@ st_formats <- function() {
     )
   }
 
-  if (fmt %in% c("qs2", "both")) {
+  if ("qs2" %in% formats$extensions) {
     scq <- .st_sidecar_path(rel_path, ext = "qs2", alias = alias)
     .st_write_atomic(meta, scq, writer = .st_write_qs2, overwrite = TRUE)
   }
   # Remove the superseded representation only after the new write succeeds.
-  if (fmt %in% c("json", "qs2")) {
-    stale <- .st_sidecar_path(
-      rel_path, ext = if (fmt == "json") "qs2" else "json", alias = alias
-    )
-    if (fs::file_exists(stale)) fs::file_delete(stale)
+  for (ext in setdiff(c("json", "qs2"), formats$extensions)) {
+    stale <- .st_sidecar_path(rel_path, ext, alias = alias)
+    removed <- unlink(stale, expand = FALSE)
+    if (removed != 0L || !is.na(fs::file_info(stale)$type)) {
+      cli::cli_abort("Could not remove the old sidecar {.file {stale}}.")
+    }
   }
   invisible(NULL)
 }
