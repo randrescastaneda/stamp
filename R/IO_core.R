@@ -375,12 +375,6 @@ st_save <- function(
 
   # Only this store's batch promises one writer per file.
   in_batch <- !is.null(.st_batch_catalog(.st_catalog_path(versioning_alias)))
-  if (in_batch && isTRUE(st_state_get("batch")$failed)) {
-    cli::cli_abort(c(
-      "Nothing was saved: the last {.fn st_batch_finish} failed.",
-      "i" = "Call it again, or withdraw its notes with {.fn st_batch_take}."
-    ))
-  }
 
   # Ensure storage directory exists (idempotent)
   .st_dir_create(fs::path_dir(storage_path))

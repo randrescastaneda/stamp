@@ -31,11 +31,11 @@
 #' `st_batch_finish()` checks each affected catalog against the start of
 #' the batch, adds the missing versions in one write per store and closes
 #' the batch. If it fails, the batch keeps the notes, even if some stores
-#' were updated, and refuses new saves. Check the stores and call
-#' `st_batch_finish()` again in the same session. To withdraw the notes
-#' instead, call `st_batch_take()`. It reads the stores again, because a
-#' version can be recorded even if the drive reported an error. If they
-#' cannot be read, the batch goes on refusing new saves.
+#' were updated, and refuses to read or save in its stores. Check the
+#' stores and call `st_batch_finish()` again in the same session. To give up
+#' instead, call `st_batch_take()`: it closes the batch, and later calls
+#' read the stores as they are. Notes of a closed batch cannot be recorded.
+#' Save those files again.
 #'
 #' If the session ends, pending notes are lost. After a complete live file
 #' and its sidecar were written, an ordinary save of the same object can
@@ -104,7 +104,8 @@ st_batch_start <- function(alias) {
   catalogs[!present] <- list(.st_catalog_empty())
   st_state_set(batch = list(
     start = data.table::copy(catalogs), catalogs = catalogs,
-    present = present, entries = list(), saves = 0L, seen = list()
+    present = present, entries = list(), saves = 0L, seen = list(),
+    id = basename(tempfile("batch-"))
   ))
 
   invisible(alias)
@@ -119,26 +120,10 @@ st_batch_take <- function() {
   }
   entries <- batch$entries
   batch$entries <- list()
-  if (isTRUE(batch$failed)) {
-    # Withdrawn notes: this process must not see their versions any more,
-    # except those on the drive. A write that reported an error can have
-    # worked, so only the drive knows. Until it answers, no new saves.
-    batch <- tryCatch({
-      for (path in names(batch$start)) {
-        batch <- .st_batch_known(batch, path, .st_batch_read(path, path))
-      }
-      batch$catalogs <- data.table::copy(batch$start)
-      batch$failed <- FALSE
-      batch
-    }, error = function(e) {
-      cli::cli_warn(c(
-        "The stores of the batch cannot be read, so it refuses new saves.",
-        "i" = "Call {.fn st_batch_take} again, or finish the batch."
-      ), parent = e)
-      batch
-    })
-  }
-  st_state_set(batch = batch)
+  # After a failed finish only the drive knows what was recorded: a write
+  # that reported an error can have worked. Closing the batch leaves nothing
+  # in memory that could disagree with it.
+  st_state_set(batch = if (isTRUE(batch$failed)) NULL else batch)
 
   return(entries)
 }
@@ -158,8 +143,14 @@ st_batch_finish <- function(entries = list()) {
   if (!all(flat)) {
     cli::cli_abort("{.arg entries} must be one flat list of notes.")
   }
+  if (!all(vapply(entries, `[[`, character(1), "batch") == batch$id)) {
+    cli::cli_abort(c(
+      "{.arg entries} has notes of another batch.",
+      "i" = "Save those files again to record them."
+    ))
+  }
   batch$entries <- c(entries, batch$entries)
-  # Until every store is written. st_save() refuses to add to a failed batch.
+  # Until every store is written. A failed batch refuses reads and saves.
   batch$failed <- TRUE
   batch$seen <- c(batch$seen, batch$entries)
   st_state_set(batch = batch)
@@ -188,7 +179,10 @@ st_batch_finish <- function(entries = list()) {
         .st_catalog_write(catalog, path = path)
         recorded <- recorded + sum(missing)
       }
-      batch <- .st_batch_known(batch, path, catalog)
+      # A retry must find what is recorded now, even in a new catalog.
+      batch$present[[path]] <- batch$present[[path]] ||
+        nrow(catalog$versions) > 0L
+      batch$start[[path]] <- data.table::copy(catalog)
       st_state_set(batch = batch)
     })
   }
@@ -218,14 +212,6 @@ st_batch_finish <- function(entries = list()) {
   )]
 
   return(catalog)
-}
-
-# What the drive holds is what the batch knows from now on.
-.st_batch_known <- function(batch, path, catalog) {
-  batch$present[[path]] <- batch$present[[path]] || nrow(catalog$versions) > 0L
-  batch$start[[path]] <- data.table::copy(catalog)
-
-  return(batch)
 }
 
 # A missing catalog looks like a new store. Never replace known history.
@@ -271,6 +257,12 @@ st_batch_finish <- function(entries = list()) {
       "i" = "Use one address for each store."
     ))
   }
+  if (isTRUE(batch$failed) && path %in% known) {
+    cli::cli_abort(c(
+      "The last {.fn st_batch_finish} failed, so this store is not read or changed.",
+      "i" = "Call it again, or withdraw its notes with {.fn st_batch_take}."
+    ))
+  }
   return(batch$catalogs[[path]])
 }
 
@@ -280,6 +272,7 @@ st_batch_finish <- function(entries = list()) {
   key <- as.character(catalog_path)
   batch$catalogs[[key]] <- .st_catalog_add_entry(batch$catalogs[[key]], entry)
   entry$catalog_path <- key
+  entry$batch <- batch$id
   batch$saves <- batch$saves + 1L
   entry$save <- batch$saves
   batch$entries <- c(batch$entries, list(entry))

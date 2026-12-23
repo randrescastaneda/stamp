@@ -343,11 +343,9 @@ test_that("a changed store ID stops the batch and the notes can be taken", {
   .st_catalog_write(catalog, store$alias)
   expect_error(st_batch_finish(), "kept")
   expect_equal(nrow(batch_disk(store$alias)$versions), 1L)
-  expect_warning(taken <- st_batch_take(), "cannot be read")
-  expect_length(taken, 1L)
-  expect_warning(taken <- st_batch_take(), "cannot be read")
-  expect_length(taken, 0L)
-  expect_identical(st_batch_finish(), 0L)
+  expect_length(st_batch_take(), 1L)
+  expect_length(st_batch_take(), 0L)
+  expect_null(st_state_get("batch"))
 })
 
 test_that("a second check under the lock protects a partial batch retry", {
@@ -626,8 +624,7 @@ test_that("a first catalog written during a partial finish must survive retry", 
   expect_error(st_batch_finish(), "kept")
   expect_false(file.exists(first))
   expect_false(file.exists(.st_catalog_path("second")))
-  expect_warning(taken <- st_batch_take(), "cannot be read")
-  expect_length(taken, 2L)
+  expect_length(st_batch_take(), 2L)
 })
 
 test_that("switching the default store cannot redirect pending notes", {
@@ -892,12 +889,16 @@ test_that("after a failed finish nothing is saved until it is resolved", {
   )
   expect_false(file.exists(.st_artifact_path("later.rds", store$alias)))
 
-  # Withdrawn notes are forgotten everywhere: the same object is saved again.
-  expect_length(st_batch_take(), 1L)
+  # Withdrawing closes the batch: the same object is saved again.
+  notes <- st_batch_take()
+  expect_length(notes, 1L)
+  expect_null(st_state_get("batch"))
+  st_batch_start(store$alias)
   again <- st_save(1, "value.rds", alias = store$alias, verbose = FALSE)
   expect_null(again$skipped)
+  expect_error(st_batch_finish(notes), "another batch")
   fail_finish()
-  expect_identical(st_batch_finish(st_batch_take()), 1L)
+  expect_identical(st_batch_finish(), 1L)
   expect_identical(st_latest("value.rds", alias = store$alias), again$version_id)
 })
 
@@ -1019,7 +1020,6 @@ test_that("withdrawing notes does not hide what a finish already recorded", {
     st_latest("value.rds", alias = first$alias), saved$version_id
   )
   expect_true(is.na(st_latest("value.rds", alias = second$alias)))
-  expect_identical(st_batch_finish(), 0L)
   expect_identical(batch_pointer("value.rds", first$alias), 2)
 })
 
@@ -1046,57 +1046,78 @@ test_that("withdrawing notes shows what the drive recorded without an answer", {
     if (!earlier) unlink(.st_catalog_path(store$alias))
     st_batch_start(store$alias)
     st_save(1, "value.rds", alias = store$alias, verbose = FALSE)
-    early <- st_batch_take()
     second <- st_save(2, "value.rds", alias = store$alias, verbose = FALSE)
     batch_lost_reply(store$alias)
 
-    expect_length(st_batch_take(), 1L)
+    expect_length(st_batch_take(), 2L)
     expect_identical(
       st_latest("value.rds", alias = store$alias), second$version_id
     )
     expect_identical(batch_pointer("value.rds", store$alias), 2)
-    # The early note is new, but it is not the last save.
-    expect_identical(st_batch_finish(early), 1L)
-    expect_identical(batch_pointer("value.rds", store$alias), 2)
   }
 })
 
-test_that("a retry that finds every note recorded knows it from then on", {
-  first <- local_batch_store()
-  second <- local_batch_store()
-  st_batch_start(c(first$alias, second$alias))
-  saved <- st_save(1, "value.rds", alias = first$alias, verbose = FALSE)
-  batch_lost_reply(first$alias)
-  st_batch_take()
-  st_save(2, "value.rds", alias = second$alias, verbose = FALSE)
+test_that("a retry after a lost answer keeps the last save the latest", {
+  store <- local_batch_store()
+  st_batch_start(store$alias)
+  st_save(1, "value.rds", alias = store$alias, verbose = FALSE)
+  early <- st_batch_take()
+  st_save(2, "value.rds", alias = store$alias, verbose = FALSE)
+  batch_lost_reply(store$alias)
+  expect_identical(st_batch_finish(early), 1L)
+  expect_identical(batch_pointer("value.rds", store$alias), 2)
+})
+
+test_that("after a failed finish the stores of the batch are not read", {
+  skip_on_os("windows")
+  store <- local_batch_store()
+  other <- local_batch_store()
+  st_save(0, "value.rds", alias = store$alias, verbose = FALSE)
+  st_batch_start(store$alias)
+  # A worker saves version 1 and returns its note.
+  notes <- parallel::mcparallel({
+    st_save(1, "value.rds", alias = store$alias, verbose = FALSE)
+    st_batch_take()
+  })
+  notes <- parallel::mccollect(notes)[[1L]]
+  local({
+    local_mocked_bindings(.st_with_lock = function(path, expr) {
+      force(expr)
+      stop("drive away")
+    })
+    expect_error(st_batch_finish(notes), "drive away")
+  })
+  # Before, this gave the old value 0 without an error.
+  reads <- list(
+    function() st_load("value.rds", version = 0, alias = store$alias,
+      verbose = FALSE),
+    function() st_latest("value.rds", alias = store$alias),
+    function() st_versions("value.rds", alias = store$alias),
+    function() st_catalog_query(store$alias),
+    function() st_info("value.rds", alias = store$alias),
+    function() st_save(2, "value.rds", alias = store$alias, verbose = FALSE)
+  )
+  for (read in reads) expect_error(read(), "failed")
+  expect_null(st_save(1, "x.rds", alias = other$alias, verbose = FALSE)$error)
+
+  expect_length(st_batch_take(), 1L)
+  expect_identical(
+    st_load("value.rds", version = 0, alias = store$alias, verbose = FALSE), 1
+  )
+})
+
+test_that("a withdrawn version is recorded when the file is saved again", {
+  store <- local_batch_store()
+  st_batch_start(store$alias)
+  st_save(1, "value.rds", alias = store$alias, verbose = FALSE)
   local({
     local_mocked_bindings(.st_catalog_write = function(...) stop("drive away"))
     expect_error(st_batch_finish(), "drive away")
   })
   st_batch_take()
-  expect_identical(
-    st_latest("value.rds", alias = first$alias), saved$version_id
-  )
-  expect_true(is.na(st_latest("value.rds", alias = second$alias)))
-})
-
-test_that("a batch stays closed to saves until its stores can be read", {
-  store <- local_batch_store()
-  st_batch_start(store$alias)
+  expect_true(is.na(st_latest("value.rds", alias = store$alias)))
   st_save(1, "value.rds", alias = store$alias, verbose = FALSE)
-  batch_lost_reply(store$alias)
-  local({
-    local_mocked_bindings(.st_catalog_read_disk = function(...) stop("away"))
-    expect_warning(notes <- st_batch_take(), "cannot be read")
-    expect_length(notes, 1L)
-  })
-  expect_error(
-    st_save(2, "value.rds", alias = store$alias, verbose = FALSE), "failed"
-  )
-  expect_length(st_batch_take(), 0L)
-  st_save(2, "value.rds", alias = store$alias, verbose = FALSE)
-  expect_identical(st_batch_finish(), 1L)
-  expect_equal(nrow(st_versions("value.rds", alias = store$alias)), 2L)
+  expect_identical(batch_pointer("value.rds", store$alias), 1)
 })
 
 test_that("the catalog has the format of the last save, not of the last note", {
