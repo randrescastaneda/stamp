@@ -174,3 +174,42 @@ test_that("a version copy that is cut short stops the save", {
   local_mocked_bindings(file.size = function(...) 1, .package = "base")
   expect_error(.st_copy_file(from, to), "is not complete")
 })
+
+test_that("in a batch a new file is written in place and an old one replaced", {
+  root <- withr::local_tempdir()
+  st_init(root, alias = "in_place", verbose = FALSE)
+  moved <- character()
+  local_mocked_bindings(
+    file_move = function(path, new_path) {
+      moved <<- c(moved, basename(new_path))
+      file.rename(path, new_path)
+    },
+    .package = "fs"
+  )
+
+  st_batch_start("in_place")
+  st_save(data.frame(x = 1), "a.qs2", alias = "in_place", verbose = FALSE)
+  expect_identical(moved, character())
+  st_save(data.frame(x = 2), "a.qs2", alias = "in_place", verbose = FALSE)
+  expect_true("a.qs2" %in% moved)
+  st_batch_finish()
+  expect_identical(
+    st_load("a.qs2", alias = "in_place", verbose = FALSE)$x, 2
+  )
+
+  # A writer that fails leaves no file behind.
+  st_batch_start("in_place")
+  target <- file.path(root, "b.qs2", "b.qs2")
+  expect_error(
+    .st_write_atomic(
+      1, target,
+      writer = function(obj, path) {
+        writeLines("half", path)
+        stop("the drive went away")
+      }
+    ),
+    "the drive went away"
+  )
+  expect_false(file.exists(target))
+  st_batch_finish()
+})
