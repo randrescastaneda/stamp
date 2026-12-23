@@ -335,6 +335,33 @@ test_that("old records keep their own IDs and can precede new records", {
     "blocked", "invalid_state")
 })
 
+test_that("a rebuild reports the request ID of the record it returns", {
+  store <- portable_store()
+  request <- portable_request(store)
+  built <- portable_build(request)
+  old <- portable_as_old(store, request, built$version_id)
+  output <- file.path(portable_dir(store), "result.rds")
+  copy <- withr::local_tempfile()
+  fs::file_move(output, copy)
+  expect_portable_plan(request, "run", "missing_output")
+
+  # The builder puts the same file back, so its old record is still the proof.
+  restore <- function(path, parents) {
+    fs::file_copy(copy, output)
+    list(x = 1:3, format = "rds")
+  }
+  again <- st_rebuild(portable_plan(request), rebuild_fun = restore)
+  expect_identical(again$receipt_id, old$id)
+  expect_identical(again$request_id, old$request_id)
+
+  # A file made again is a new version, with a new record.
+  fs::file_delete(output)
+  made <- portable_build(request)
+  record <- st_execution_info(request$path, made$receipt_id, store$alias)$receipt
+  expect_identical(record$schema, 2L)
+  expect_identical(made$request_id, record$request_id)
+})
+
 test_that("planning writes nothing before the first record or after a move", {
   store <- portable_store()
   inventory <- function(store) {

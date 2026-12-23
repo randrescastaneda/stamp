@@ -1218,6 +1218,8 @@ st_plan_rebuild <- function(
       "built"
     }
     out$version_id[[i]] <- published$output$version_id
+    # An old record keeps its own request ID; report the one it holds.
+    out$request_id[[i]] <- published$request_id
     out$receipt_id[[i]] <- published$id
     out$outcome_id[[i]] <- published$id
   }
