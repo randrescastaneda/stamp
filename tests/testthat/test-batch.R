@@ -1129,3 +1129,29 @@ test_that("the catalog has the format of the last save, not of the last note", {
   artifacts <- batch_disk(store$alias)$artifacts
   expect_identical(artifacts[basename(path) == "x"]$format, "qs2")
 })
+
+test_that("a plan is never empty because the catalog cannot be read", {
+  store <- local_batch_store()
+  st_save(1, "child.rds", alias = store$alias, parents = store$parents,
+    verbose = FALSE)
+  parent <- store$parents[[1L]]$path
+  plan <- function() {
+    st_plan_rebuild(parent, depth = 1L, include_targets = FALSE, mode = "propagate")
+  }
+  st_switch(store$alias)
+  expect_identical(basename(plan()$path), "child.rds")
+
+  # The drive does not answer.
+  local({
+    local_mocked_bindings(.st_catalog_read_disk = function(...) stop("away"))
+    expect_error(plan(), "away")
+  })
+
+  # The last finish failed.
+  st_batch_start(store$alias)
+  st_save(2, "parent.rds", alias = store$alias, verbose = FALSE)
+  batch_lost_reply(store$alias)
+  expect_error(plan(), "failed")
+  st_batch_finish()
+  expect_identical(basename(plan()$path), "child.rds")
+})

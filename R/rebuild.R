@@ -177,9 +177,10 @@ st_clear_builders <- function(path = NULL) {
   pars
 }
 
-# Get immediate children from committed lineage
+# Get immediate children from committed lineage. An error is not "no children":
+# it would leave files out of the plan.
 .children_of <- function(p) {
-  ch <- tryCatch(st_children(p, depth = 1L), error = function(e) NULL)
+  ch <- st_children(p, depth = 1L)
   if (is.null(ch) || !nrow(ch)) {
     character(0)
   } else {

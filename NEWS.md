@@ -11,6 +11,8 @@
   selected metadata files. A missing catalog is checked against the
   folder listing before a new one is created.
 
+* `st_plan_rebuild()` without requests stops when a catalog cannot be read.
+  Before, the plan was empty, as if nothing depended on the target.
 * New execution records work when the same store is opened at another
   address, with different capitalization or with another version of R.
   Old records remain valid only at their original address. Older versions

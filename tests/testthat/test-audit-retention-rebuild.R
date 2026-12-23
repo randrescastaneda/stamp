@@ -142,7 +142,8 @@ test_that("parent readers normalize tables and handle missing lineage", {
   expected <- list(list(path = "parent", version_id = "v1"))
   expect_equal(stamp:::.st_committed_parents_latest(p), expected)
   expect_equal(stamp:::.st_sidecar_parents(p), expected)
-  expect_equal(stamp:::.children_of(p), character())
+  # Unreadable is not "no children": the plan would leave files out.
+  expect_error(stamp:::.children_of(p), "unreadable catalog")
   tab <- tab[FALSE, ]
   expect_equal(stamp:::.st_committed_parents_latest(p), list())
   expect_equal(stamp:::.st_sidecar_parents(p), list())
