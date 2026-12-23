@@ -44,6 +44,32 @@
   invisible(NULL)
 }
 
+#' Is a file or folder really absent? (internal)
+#'
+#' A drive can miss one lookup. An absence counts only when the list of its
+#' folder agrees; any other drive error is raised. Capitals are ignored,
+#' because Windows, macOS and network shares ignore them.
+#'
+#' @param path Character scalar path.
+#' @return `TRUE` when absent, `FALSE` when present.
+#' @keywords internal
+.st_is_absent <- function(path) {
+  if (!is.na(fs::file_info(path)$type)) {
+    return(FALSE)
+  }
+  listed <- tryCatch(
+    fs::dir_ls(dirname(path), all = TRUE),
+    ENOENT = function(e) character()
+  )
+  if (tolower(basename(path)) %in% tolower(basename(listed))) {
+    cli::cli_abort(c(
+      "The drive lists {.file {path}} but does not show it.",
+      "i" = "Nothing was changed. Please try again."
+    ))
+  }
+  TRUE
+}
+
 #' Copy one file (internal)
 #'
 #' Reads and writes the bytes, without the checks of both paths that

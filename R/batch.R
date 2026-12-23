@@ -25,13 +25,15 @@
 #'
 #' Each process sees the versions known at the start plus its own saves.
 #' Until the batch finishes, [st_load()] can read a live file newer than
-#' the last recorded version. No other session should save to these stores.
+#' the last recorded version. No other session should save to these stores,
+#' and this one should use one address for each store.
 #'
 #' `st_batch_finish()` checks each affected catalog against the start of
 #' the batch, adds the missing versions in one write per store and closes
 #' the batch. If it fails, the batch keeps the notes, even if some stores
-#' were updated. Check the stores and call `st_batch_finish()` again in
-#' the same session. To withdraw the notes, call `st_batch_take()`.
+#' were updated, and refuses new saves. Check the stores and call
+#' `st_batch_finish()` again in the same session. To withdraw the notes
+#' instead, call `st_batch_take()`.
 #'
 #' If the session ends, pending notes are lost. After a complete live file
 #' and its sidecar were written, an ordinary save of the same object can
@@ -86,8 +88,14 @@ st_batch_start <- function(alias) {
 
   alias <- unique(alias)
   paths <- unique(vapply(alias, function(one) {
+    if (is.null(.st_alias_get(one))) {
+      cli::cli_abort("Store {.val {one}} is not initialized.")
+    }
     as.character(.st_catalog_path(alias = one))
   }, character(1)))
+  if (anyDuplicated(.st_fold_path(paths))) {
+    cli::cli_abort("Two stores differ only in the spelling of their address.")
+  }
   catalogs <- lapply(paths, .st_catalog_read_disk, missing = NULL)
   names(catalogs) <- paths
   present <- !vapply(catalogs, is.null, logical(1))
@@ -109,6 +117,11 @@ st_batch_take <- function() {
   }
   entries <- batch$entries
   batch$entries <- list()
+  if (isTRUE(batch$failed)) {
+    # Withdrawn notes: this process must not see their versions any more.
+    batch$catalogs <- data.table::copy(batch$start)
+    batch$failed <- FALSE
+  }
   st_state_set(batch = batch)
 
   return(entries)
@@ -123,7 +136,15 @@ st_batch_finish <- function(entries = list()) {
   if (is.null(batch)) {
     cli::cli_abort("No batch is open.")
   }
+  flat <- vapply(entries, function(entry) {
+    is.character(entry[["catalog_path"]])
+  }, logical(1))
+  if (!all(flat)) {
+    cli::cli_abort("{.arg entries} must be one flat list of notes.")
+  }
   batch$entries <- c(entries, batch$entries)
+  # Until every store is written. st_save() refuses to add to a failed batch.
+  batch$failed <- TRUE
   st_state_set(batch = batch)
 
   # Two aliases may name the same store. Check every store before writing.
@@ -192,7 +213,16 @@ st_batch_finish <- function(entries = list()) {
   if (is.null(batch)) {
     return(NULL)
   }
-  return(batch$catalogs[[as.character(catalog_path)]])
+  path <- as.character(catalog_path)
+  known <- names(batch$catalogs)
+  if (!path %in% known && .st_fold_path(path) %in% .st_fold_path(known)) {
+    # Perhaps the same store, whose saves would then escape the batch.
+    cli::cli_abort(c(
+      "A store of the batch has another spelling of the address {.file {path}}.",
+      "i" = "Use one address for each store."
+    ))
+  }
+  return(batch$catalogs[[path]])
 }
 
 # Note one new version in the open batch.

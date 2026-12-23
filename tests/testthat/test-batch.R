@@ -780,3 +780,120 @@ test_that("an option change cannot prune pending versions automatically", {
   expect_identical(st_batch_finish(), 1L)
   expect_equal(nrow(st_versions("parent.rds", alias = store$alias)), 2L)
 })
+
+# Hide one path from the direct lookups of fs, once or always.
+hide_from_fs <- function(target, once = TRUE, env = parent.frame()) {
+  target <- as.character(target)
+  hidden <- FALSE
+  hide <- function(path) {
+    found <- identical(as.character(path), target) && !(once && hidden)
+    if (found) hidden <<- TRUE
+    found
+  }
+  info <- fs::file_info
+  exists <- fs::dir_exists
+  local_mocked_bindings(
+    file_info = function(path, ...) {
+      if (hide(path)) path <- paste0(path, ".hidden")
+      info(path, ...)
+    },
+    dir_exists = function(path) if (hide(path)) FALSE else exists(path),
+    .package = "fs", .env = env
+  )
+  function() hidden
+}
+
+test_that("a listed catalog counts whatever its capitals", {
+  folder <- withr::local_tempdir()
+  .st_write_qs2(.st_catalog_empty(), file.path(folder, "Catalog.qs2"))
+  asked <- hide_from_fs(file.path(folder, "catalog.qs2"))
+  expect_error(.st_catalog_read_disk(file.path(folder, "catalog.qs2")), "lists")
+  expect_true(asked())
+})
+
+test_that("a hidden version folder does not give an old file a second ID", {
+  store <- local_batch_store()
+  saved <- st_save(1, "value.rds", alias = store$alias, verbose = FALSE)
+  # As an earlier stamp recorded it, from another address.
+  catalog <- batch_disk(store$alias)
+  id <- .st_artifact_id(saved$path, store$alias)
+  catalog$artifacts[artifact_id == id, path := "/other/mount/value.rds"]
+  catalog$artifacts[artifact_id == id, artifact_id := "old-id"]
+  catalog$versions[artifact_id == id, artifact_id := "old-id"]
+  .st_catalog_write(catalog, store$alias)
+  expect_identical(.st_artifact_id(saved$path, store$alias), "old-id")
+
+  asked <- hide_from_fs(
+    .st_version_dir("value.rds", saved$version_id, store$alias)
+  )
+  expect_error(.st_artifact_id(saved$path, store$alias), "lists")
+  expect_true(asked())
+  expect_identical(.st_artifact_id(saved$path, store$alias), "old-id")
+})
+
+test_that("a save whose file has no known size records nothing", {
+  store <- local_batch_store()
+  saved <- local({
+    hide_from_fs(.st_artifact_path("value.rds", store$alias), once = FALSE)
+    st_save(1, "value.rds", alias = store$alias, verbose = FALSE)
+  })
+  expect_match(saved$error %||% "", "size")
+  expect_true(is.na(st_latest("value.rds", alias = store$alias)))
+  saved <- st_save(1, "value.rds", alias = store$alias, verbose = FALSE)
+  expect_equal(nrow(st_versions("value.rds", alias = store$alias)), 1L)
+})
+
+test_that("a batch refuses its store under another spelling of the address", {
+  store <- local_batch_store()
+  other <- paste0(store$alias, "_other")
+  st_init(store$root, state_dir = ".STAMP", alias = other, verbose = FALSE)
+  expect_error(st_batch_start(c(store$alias, other)), "spelling")
+  expect_null(st_state_get("batch"))
+
+  st_batch_start(store$alias)
+  expect_error(
+    st_save(1, "value.rds", alias = other, verbose = FALSE), "spelling"
+  )
+  expect_error(
+    st_prune_versions(policy = 1, dry_run = FALSE, alias = other), "spelling"
+  )
+  expect_false(file.exists(.st_artifact_path("value.rds", store$alias)))
+  expect_identical(st_batch_finish(), 0L)
+})
+
+test_that("a batch refuses a store that was never initialized", {
+  local_batch_store()
+  expect_error(st_batch_start("no_such_store"), "no_such_store")
+  expect_null(st_state_get("batch"))
+})
+
+test_that("notes that are not one flat list are refused and not kept", {
+  notes <- batch_pair()
+  notes <- list(notes, st_batch_take())
+  expect_error(st_batch_finish(notes), "flat list")
+  expect_length(st_state_get("batch")$entries, 0L)
+  expect_identical(st_batch_finish(unlist(notes, recursive = FALSE)), 2L)
+})
+
+test_that("after a failed finish nothing is saved until it is resolved", {
+  store <- local_batch_store()
+  st_batch_start(store$alias)
+  st_save(1, "value.rds", alias = store$alias, verbose = FALSE)
+  fail_finish <- function() {
+    local_mocked_bindings(.st_catalog_write = function(...) stop("drive away"))
+    expect_error(st_batch_finish(), "drive away")
+  }
+  fail_finish()
+  expect_error(
+    st_save(2, "later.rds", alias = store$alias, verbose = FALSE), "finish"
+  )
+  expect_false(file.exists(.st_artifact_path("later.rds", store$alias)))
+
+  # Withdrawn notes are forgotten everywhere: the same object is saved again.
+  expect_length(st_batch_take(), 1L)
+  again <- st_save(1, "value.rds", alias = store$alias, verbose = FALSE)
+  expect_null(again$skipped)
+  fail_finish()
+  expect_identical(st_batch_finish(st_batch_take()), 1L)
+  expect_identical(st_latest("value.rds", alias = store$alias), again$version_id)
+})

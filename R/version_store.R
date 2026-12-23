@@ -74,7 +74,7 @@
       as.character(artifacts$latest_version_id[[i]]),
       alias = alias
     )
-    if (fs::dir_exists(version_dir)) {
+    if (!.st_is_absent(version_dir)) {
       return(as.character(artifacts$artifact_id[[i]]))
     }
   }
@@ -292,20 +292,7 @@
 
 # Batch checks and the first execution record need the published versions.
 .st_catalog_read_disk <- function(p, missing = .st_catalog_empty()) {
-  # A drive can miss one lookup. Only accept absence if the listing agrees.
-  if (is.na(fs::file_info(p)$type)) {
-    files <- tryCatch(fs::dir_ls(dirname(p), all = TRUE),
-      ENOENT = function(e) character())
-    files <- basename(files)
-    if (.Platform$OS.type == "windows") files <- tolower(files)
-    if (basename(p) %in% files) {
-      cli::cli_abort(c(
-        "The drive lists {.file {p}} but does not show the file.",
-        "i" = "The catalog was not changed. Please try again."
-      ))
-    }
-    return(missing)
-  }
+  if (.st_is_absent(p)) return(missing)
   cat <- .st_read_qs2(p)
   # Coerce to data.table invariant if loaded catalog used older data.frame layout
   if (!is.data.table(cat$artifacts)) {

@@ -41,13 +41,15 @@ must not save the same file in one batch.
 
 Each process sees the versions known at the start plus its own saves.
 Until the batch finishes, \code{\link[=st_load]{st_load()}} can read a live file newer than
-the last recorded version. No other session should save to these stores.
+the last recorded version. No other session should save to these stores,
+and this one should use one address for each store.
 
 \code{st_batch_finish()} checks each affected catalog against the start of
 the batch, adds the missing versions in one write per store and closes
 the batch. If it fails, the batch keeps the notes, even if some stores
-were updated. Check the stores and call \code{st_batch_finish()} again in
-the same session. To withdraw the notes, call \code{st_batch_take()}.
+were updated, and refuses new saves. Check the stores and call
+\code{st_batch_finish()} again in the same session. To withdraw the notes
+instead, call \code{st_batch_take()}.
 
 If the session ends, pending notes are lost. After a complete live file
 and its sidecar were written, an ordinary save of the same object can

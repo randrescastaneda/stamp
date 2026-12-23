@@ -373,11 +373,18 @@ st_save <- function(
   # Prepare sanitized object (content-only for tabular data) for hashing & storage
   x_sanitized <- st_sanitize_for_hash(x)
 
+  # Only this store's batch promises one writer per file.
+  in_batch <- !is.null(.st_batch_catalog(.st_catalog_path(versioning_alias)))
+  if (in_batch && isTRUE(st_state_get("batch")$failed)) {
+    cli::cli_abort(c(
+      "Nothing was saved: the last {.fn st_batch_finish} failed.",
+      "i" = "Call it again, or withdraw its notes with {.fn st_batch_take}."
+    ))
+  }
+
   # Ensure storage directory exists (idempotent)
   .st_dir_create(fs::path_dir(storage_path))
 
-  # Only this store's batch promises one writer per file.
-  in_batch <- !is.null(.st_batch_catalog(.st_catalog_path(versioning_alias)))
   with_lock <- if (in_batch) function(path, expr) force(expr) else .st_with_lock
   decision_error <- NULL
   save_error <- NULL
@@ -479,12 +486,16 @@ st_save <- function(
 
       # 2) Assemble sidecar metadata (needs size/file hash after the move)
       sidecars <- .st_sidecar_formats()
+      size_bytes <- unname(fs::file_info(storage_path)$size)
+      if (is.na(size_bytes)) {
+        cli::cli_abort("The size of {.file {storage_path}} is unknown.")
+      }
       meta <- c(
         list(
           path = as.character(logical_path), # Store logical path in metadata
           format = fmt,
           created_at = .st_now_utc(),
-          size_bytes = unname(fs::file_info(storage_path)$size),
+          size_bytes = size_bytes,
           content_hash = st_hash_obj(x_sanitized),
           code_hash = if (
             isTRUE(st_opts("code_hash", .get = TRUE)) && !is.null(code)
