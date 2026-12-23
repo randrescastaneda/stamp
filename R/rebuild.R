@@ -911,10 +911,27 @@ st_plan_rebuild <- function(
   parent_versions <- list()
   # Pin identities omit the alias. Keep checks separate for each store.
   contexts <- list()
+  roots <- list()
   for (i in selected) {
     alias <- graph$norms[[i]]$alias
     if (is.null(contexts[[alias]])) {
       contexts[[alias]] <- .st_execution_context()
+      # One store at two addresses would hide a parent from its child. An
+      # unreadable catalog is reported below, for each of its own files.
+      store <- tryCatch(
+        .st_execution_catalog(alias, contexts[[alias]])[["store_id"]],
+        error = function(e) NULL
+      )
+      if (.st_proof_string(store)) {
+        root <- graph$norms[[i]]$artifact$root
+        if (!identical(roots[[store]] %||% root, root)) {
+          .st_request_abort(
+            "invalid_request",
+            "One plan reaches the same store at two addresses."
+          )
+        }
+        roots[[store]] <- root
+      }
     }
     context <- contexts[[alias]]
     request <- requests[[i]]

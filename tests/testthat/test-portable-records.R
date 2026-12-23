@@ -397,11 +397,38 @@ test_that("a plan links a child to its parent's recipe in other capitals", {
     requests = list(child))
   expect_identical(basename(plan$path), "C.rds")
 
+  # A target finds its own recipe in any capitals.
+  plan <- st_plan_rebuild(file.path(store$root, "c.rds"),
+    include_targets = TRUE, requests = list(child))
+  expect_identical(basename(plan$path), "C.rds")
+
   # Two recipes for one file are refused.
   twice <- parent
   twice$path <- file.path(store$root, "p.rds")
   expect_error(st_plan_rebuild(parent$path, include_targets = TRUE,
     requests = list(parent, twice)), "Duplicate normalized recipe identity")
+})
+
+test_that("one plan cannot reach a store at two addresses", {
+  skip_on_os("windows")
+  store <- portable_store()
+  portable_build(portable_request(store, "P.rds"))
+  portable_build(portable_request(store, "C.rds", "P.rds"))
+  link <- file.path(dirname(store$root), "z-link")
+  file.symlink(store$root, link)
+  linked <- portable_store(link)
+  parent <- portable_request(linked, "P.rds")
+  parent$components$calculation$hash <- "aaaaaaaaaaaaaaaa"
+  child <- portable_request(store, "C.rds", "P.rds")
+  both <- function() st_plan_rebuild(c(parent$path, child$path),
+    include_targets = TRUE, requests = list(parent, child))
+
+  # The child would be skipped as current while its parent is built again.
+  expect_error(both(), "same store at two addresses")
+
+  # A damaged catalog still blocks its own files and not the whole plan.
+  writeLines("damaged", stamp:::.st_catalog_path(store$alias))
+  expect_identical(portable_plan(child)$decision, "blocked")
 })
 
 test_that("a check of one file is never used for another file", {
