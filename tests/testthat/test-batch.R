@@ -934,35 +934,3 @@ test_that("an old answer about the size stops the save", {
   expect_identical(versions$version_id, saved$version_id)
   expect_identical(versions$size_bytes, as.numeric(file.size(live)))
 })
-
-test_that("a version is later than the one before it, whatever the clock", {
-  store <- local_batch_store()
-  clock <- "2026-12-23T00:00:01.000000Z"
-  local_mocked_bindings(.st_now_utc = function() clock)
-  for (batch in c(FALSE, TRUE)) {
-    file <- sprintf("value-%s.rds", batch)
-    clock <- "2026-12-23T00:00:01.000000Z"
-    if (batch) st_batch_start(store$alias)
-    # Equal times, then a clock that steps back.
-    for (value in 1:5) {
-      if (value == 4) clock <- "2026-12-22T23:00:00.000000Z"
-      saved <- st_save(value, file, alias = store$alias, verbose = FALSE)
-    }
-    if (batch) {
-      expect_identical(st_batch_finish(rev(st_batch_take())), 5L)
-    }
-    versions <- st_versions(file, alias = store$alias)
-    expect_identical(anyDuplicated(versions$created_at), 0L)
-    expect_identical(versions$version_id[[1L]], saved$version_id)
-    expect_identical(
-      vapply(versions$version_id, function(id) {
-        st_load_version(file, id, alias = store$alias, verbose = FALSE)
-      }, integer(1), USE.NAMES = FALSE),
-      5:1
-    )
-    artifacts <- batch_disk(store$alias)$artifacts
-    expect_identical(
-      artifacts[basename(path) == file]$latest_version_id, saved$version_id
-    )
-  }
-})

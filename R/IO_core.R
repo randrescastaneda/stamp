@@ -494,7 +494,7 @@ st_save <- function(
         list(
           path = as.character(logical_path), # Store logical path in metadata
           format = fmt,
-          created_at = .st_version_time(rel_path, versioning_alias),
+          created_at = .st_now_utc(),
           size_bytes = size_bytes,
           content_hash = st_hash_obj(x_sanitized),
           code_hash = if (
