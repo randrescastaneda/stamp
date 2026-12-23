@@ -774,6 +774,14 @@ st_plan_rebuild <- function(
   out[order(out$level, out$path), , drop = FALSE]
 }
 
+# Records ignore capitals, so a plan must too: give a file the spelling of its
+# own recipe. `keys` are the folded recipe paths, made once for each graph.
+.st_recipe_path <- function(path, alias, paths, keys) {
+  path <- .st_execution_path(path, alias)$logical_path
+  index <- match(.st_fold_path(path), keys)
+  if (is.na(index)) path else paths[[index]]
+}
+
 # Validate identities and cycles before selection, execution or any write.
 .st_rebuild_graph <- function(requests) {
   if (!is.list(requests) || is.object(requests) || !is.null(names(requests))) {
@@ -791,7 +799,8 @@ st_plan_rebuild <- function(
     .st_execution_path(request$path, norm$alias)
   })
   paths <- vapply(norms, `[[`, character(1L), "logical_path")
-  if (anyDuplicated(paths)) {
+  keys <- .st_fold_path(paths)
+  if (anyDuplicated(keys)) {
     .st_request_abort(
       "invalid_request",
       "Duplicate normalized recipe identity."
@@ -807,7 +816,7 @@ st_plan_rebuild <- function(
         if (!is.list(parent) || !.st_proof_string(parent$path)) {
           return(NULL)
         }
-        .st_execution_path(parent$path, norms[[i]]$alias)$logical_path
+        .st_recipe_path(parent$path, norms[[i]]$alias, paths, keys)
       }),
       use.names = FALSE
     ))
@@ -829,7 +838,8 @@ st_plan_rebuild <- function(
     ordered <- c(ordered, take)
     remaining <- setdiff(remaining, take)
   }
-  return(list(norms = norms, paths = paths, parents = parents, order = ordered))
+  return(list(norms = norms, paths = paths, keys = keys, parents = parents,
+    order = ordered))
 }
 
 .st_plan_requests <- function(targets, depth, include_targets, requests) {
@@ -849,7 +859,7 @@ st_plan_rebuild <- function(
     targets,
     function(path) {
       norm <- .st_normalize_user_path(path, must_exist = FALSE, verbose = FALSE)
-      .st_execution_path(path, norm$alias)$logical_path
+      .st_recipe_path(path, norm$alias, graph$paths, graph$keys)
     },
     character(1L)
   ))
@@ -861,22 +871,24 @@ st_plan_rebuild <- function(
   }
   levels <- rep(Inf, length(requests))
   levels[graph$paths %in% targets] <- 0
-  frontier <- targets
-  visited <- targets
+  # A target or parent without a recipe can be spelled in other capitals too.
+  parent_keys <- lapply(graph$parents, .st_fold_path)
+  frontier <- .st_fold_path(targets)
+  visited <- frontier
   level <- 1L
   while (length(frontier) && level <= depth) {
     children <- which(
       vapply(
-        graph$parents,
+        parent_keys,
         function(parents) {
           any(parents %in% frontier)
         },
         logical(1L)
       ) &
-        !graph$paths %in% visited
+        !graph$keys %in% visited
     )
     levels[children] <- level
-    frontier <- graph$paths[children]
+    frontier <- graph$keys[children]
     visited <- c(visited, frontier)
     level <- level + 1L
   }
@@ -914,10 +926,13 @@ st_plan_rebuild <- function(
         if (!is.list(parent) || !.st_proof_string(parent$path)) {
           next
         }
-        path <- .st_execution_path(
+        path <- .st_recipe_path(
           parent$path,
-          graph$norms[[i]]$alias
-        )$logical_path
+          graph$norms[[i]]$alias,
+          graph$paths,
+          graph$keys
+        )
+        request$parents[[j]]$path <- path
         index <- match(path, graph$paths)
         if (!is.na(index) && index %in% selected) {
           prior <- decisions[[index]]
@@ -1023,7 +1038,8 @@ st_plan_rebuild <- function(
         if (!is.list(parent) || !.st_proof_string(parent$path)) {
           next
         }
-        path <- .st_execution_path(parent$path, alias)$logical_path
+        path <- .st_recipe_path(parent$path, alias, graph$paths, graph$keys)
+        request$parents[[j]]$path <- path
         index <- match(path, graph$paths)
         if (!is.na(index)) {
           if (out$status[[index]] %in% c("built", "unchanged", "skipped")) {

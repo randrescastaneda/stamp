@@ -362,6 +362,73 @@ test_that("a rebuild reports the request ID of the record it returns", {
   expect_identical(made$request_id, record$request_id)
 })
 
+test_that("a plan links a child to its parent's recipe in other capitals", {
+  store <- portable_store()
+  portable_case_probe(store)
+  portable_build(portable_request(store, "P.rds"))
+  portable_build(portable_request(store, "C.rds", "P.rds"))
+  parent <- portable_request(store, "P.rds")
+  parent$components$calculation$hash <- "aaaaaaaaaaaaaaaa"
+  child <- portable_request(store, "C.rds", "P.rds")
+  child$parents[[1L]]$path <- file.path(store$root, "p.rds")
+  requests <- list(child, parent)
+
+  # The child must wait for its parent and use the parent's new version.
+  plan <- st_plan_rebuild(parent$path, include_targets = TRUE,
+    requests = requests)
+  expect_identical(basename(plan$path), c("P.rds", "C.rds"))
+  built <- st_rebuild(plan, rebuild_fun = function(path, parents) {
+    value <- if (length(parents)) st_load(parents[[1L]]$path, verbose = FALSE,
+      alias = store$alias) else 4:6
+    list(x = value, format = "rds")
+  })
+  expect_identical(built$status, c("built", "built"), info = built$msg)
+  expect_identical(st_load("C.rds", alias = store$alias, verbose = FALSE), 4:6)
+
+  # A blocked parent holds the child back.
+  parent$components$calculation$schema <- "v2"
+  child$parents[[1L]]$version_id <- st_latest("P.rds", alias = store$alias)
+  plan <- st_plan_rebuild(parent$path, include_targets = TRUE,
+    requests = list(child, parent))
+  expect_identical(plan$reason, c("incomparable_proof", "failed_parent"))
+
+  # A target without a recipe finds its children in any capitals.
+  plan <- st_plan_rebuild(file.path(store$root, "P.rds"),
+    requests = list(child))
+  expect_identical(basename(plan$path), "C.rds")
+
+  # Two recipes for one file are refused.
+  twice <- parent
+  twice$path <- file.path(store$root, "p.rds")
+  expect_error(st_plan_rebuild(parent$path, include_targets = TRUE,
+    requests = list(parent, twice)), "Duplicate normalized recipe identity")
+})
+
+test_that("a check of one file is never used for another file", {
+  store <- portable_store()
+  # Two files on every disk, although both names have the same lower case.
+  dotted <- "\u0130.rds"
+  skip_if_not(identical(stamp:::.st_fold_path(dotted), "i.rds"))
+  portable_build(portable_request(store, dotted))
+  version <- st_latest(dotted, alias = store$alias)
+  fs::dir_create(portable_dir(store, "i.rds"))
+  fs::file_copy(file.path(portable_dir(store, dotted), dotted),
+    file.path(portable_dir(store, "i.rds"), "i.rds"))
+  first <- portable_request(store, "first.rds", dotted)
+  second <- portable_request(store, "second.rds", dotted)
+  portable_build(first)
+  portable_build(second)
+  second$parents[[1L]] <- list(path = file.path(store$root, "i.rds"),
+    version_id = version)
+
+  alone <- portable_plan(second)
+  together <- st_plan_rebuild(c(first$path, second$path),
+    include_targets = TRUE, requests = list(first, second))
+  expect_identical(alone$decision, "blocked")
+  expect_identical(together$decision[basename(together$path) == "second.rds"],
+    "blocked")
+})
+
 test_that("planning writes nothing before the first record or after a move", {
   store <- portable_store()
   inventory <- function(store) {

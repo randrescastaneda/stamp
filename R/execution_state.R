@@ -381,7 +381,7 @@
                                        .context = NULL) {
   norm <- .st_execution_path(path, alias)
   if (!.st_proof_string(version_id)) rlang::abort("Missing snapshot pin.")
-  key <- paste(.st_fold_path(norm$logical_path), version_id, sep = "\n")
+  key <- paste(norm$logical_path, version_id, sep = "\n")
   # Only pins validated against a saved checksum enter this context.
   if (!is.null(.context) &&
       exists(key, envir = .context$pins, inherits = FALSE)) {
@@ -528,8 +528,7 @@
 # which can differ from the effective parents in a newer execution receipt.
 .st_execution_dependencies <- function(pin, alias = NULL, .context = NULL) {
   if (is.null(.context)) .context <- .st_execution_context()
-  key <- paste(.st_fold_path(pin$norm$logical_path), pin$output$version_id,
-    sep = "\n")
+  key <- paste(pin$norm$logical_path, pin$output$version_id, sep = "\n")
   if (exists(key, envir = .context$active, inherits = FALSE)) {
     rlang::abort("Cyclic retained snapshot provenance.")
   }
@@ -546,8 +545,7 @@
   references <- pin$output$version_id
   for (parent in .st_execution_parents(pin$metadata, pin$norm)) {
     norm <- .st_execution_path(parent$path, alias)
-    parent_key <- paste(.st_fold_path(norm$logical_path), parent$version_id,
-      sep = "\n")
+    parent_key <- paste(norm$logical_path, parent$version_id, sep = "\n")
     if (exists(parent_key, envir = .context$active, inherits = FALSE)) {
       rlang::abort("Cyclic retained snapshot provenance.")
     }
