@@ -11,6 +11,9 @@
   selected metadata files. A missing catalog is checked against the
   folder listing before a new one is created.
 
+* A new version of a file is always later than the version before it, also
+  when the clock steps back or two computers disagree. Before, the older
+  version could be reported as the latest.
 * New execution records work when the same store is opened at another
   address, with different capitalization or with another version of R.
   Old records remain valid only at their original address. Older versions

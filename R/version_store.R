@@ -446,6 +446,31 @@ st_versions <- function(path, alias = NULL) {
   out
 }
 
+#' Time of a new version (internal)
+#'
+#' Versions are ordered by time, but a clock can step back and two computers
+#' can disagree. A new version is therefore always later than the one before.
+#'
+#' @param rel_path Relative path from alias root (includes filename).
+#' @param alias Optional alias.
+#' @return Character scalar like `.st_now_utc()`.
+#' @keywords internal
+.st_version_time <- function(rel_path, alias = NULL) {
+  now <- .st_now_utc()
+  before <- st_versions(rel_path, alias = alias)$created_at
+  if (!length(before)) {
+    return(now)
+  }
+  as_time <- function(x) {
+    as.POSIXct(x, format = "%Y-%m-%dT%H:%M:%OSZ", tz = "UTC")
+  }
+  before <- as_time(before[[1L]])
+  if (is.na(before) || as_time(now) > before) {
+    return(now)
+  }
+  format(before + 0.001, "%Y-%m-%dT%H:%M:%OS6Z", tz = "UTC")
+}
+
 #' Get the latest version_id for an artifact path
 #' @inheritParams st_path
 #' @param alias Optional stamp alias to target a specific stamp folder.
