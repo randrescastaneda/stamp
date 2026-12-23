@@ -33,7 +33,9 @@
 #' the batch. If it fails, the batch keeps the notes, even if some stores
 #' were updated, and refuses new saves. Check the stores and call
 #' `st_batch_finish()` again in the same session. To withdraw the notes
-#' instead, call `st_batch_take()`.
+#' instead, call `st_batch_take()`. It reads the stores again, because a
+#' version can be recorded even if the drive reported an error. If they
+#' cannot be read, the batch goes on refusing new saves.
 #'
 #' If the session ends, pending notes are lost. After a complete live file
 #' and its sidecar were written, an ordinary save of the same object can
@@ -102,7 +104,7 @@ st_batch_start <- function(alias) {
   catalogs[!present] <- list(.st_catalog_empty())
   st_state_set(batch = list(
     start = data.table::copy(catalogs), catalogs = catalogs,
-    present = present, entries = list(), saves = 0L, recorded = list()
+    present = present, entries = list(), saves = 0L, seen = list()
   ))
 
   invisible(alias)
@@ -119,9 +121,22 @@ st_batch_take <- function() {
   batch$entries <- list()
   if (isTRUE(batch$failed)) {
     # Withdrawn notes: this process must not see their versions any more,
-    # except those that the failed finish did record.
-    batch$catalogs <- data.table::copy(batch$start)
-    batch$failed <- FALSE
+    # except those on the drive. A write that reported an error can have
+    # worked, so only the drive knows. Until it answers, no new saves.
+    batch <- tryCatch({
+      for (path in names(batch$start)) {
+        batch <- .st_batch_known(batch, path, .st_batch_read(path, path))
+      }
+      batch$catalogs <- data.table::copy(batch$start)
+      batch$failed <- FALSE
+      batch
+    }, error = function(e) {
+      cli::cli_warn(c(
+        "The stores of the batch cannot be read, so it refuses new saves.",
+        "i" = "Call {.fn st_batch_take} again, or finish the batch."
+      ), parent = e)
+      batch
+    })
   }
   st_state_set(batch = batch)
 
@@ -146,6 +161,7 @@ st_batch_finish <- function(entries = list()) {
   batch$entries <- c(entries, batch$entries)
   # Until every store is written. st_save() refuses to add to a failed batch.
   batch$failed <- TRUE
+  batch$seen <- c(batch$seen, batch$entries)
   st_state_set(batch = batch)
 
   # Two aliases may name the same store. Check every store before writing.
@@ -168,35 +184,48 @@ st_batch_finish <- function(entries = list()) {
         for (note in notes[missing]) {
           catalog <- .st_catalog_add_entry(catalog, note)
         }
-        # Notes can arrive in any order, some after an earlier try.
-        known <- .st_batch_sort(c(batch$recorded[[path]], notes))
-        files <- vapply(known, `[[`, character(1), "artifact_id")
-        last <- !duplicated(files, fromLast = TRUE)
-        newest <- vapply(known[last], function(note) {
-          note$version$version_id
-        }, character(1))
-        catalog$artifacts[match(files[last], artifact_id),
-          latest_version_id := newest]
+        catalog <- .st_batch_point(catalog, path, batch$seen)
         .st_catalog_write(catalog, path = path)
-        # What is recorded is known from now on, for a retry and for saves
-        # after the other notes are withdrawn.
-        batch$present[[path]] <- TRUE
-        batch$start[[path]] <- data.table::copy(catalog)
-        batch$recorded[[path]] <- known
-        st_state_set(batch = batch)
         recorded <- recorded + sum(missing)
       }
+      batch <- .st_batch_known(batch, path, catalog)
+      st_state_set(batch = batch)
     })
   }
   st_state_set(batch = NULL)
   invisible(recorded)
 }
 
-# Notes in the order of the saves. A clock can step back, so each note has
-# its number in the batch. Forked processes go on from the same number, and
-# only one process saves a given file.
-.st_batch_sort <- function(notes) {
-  notes[order(vapply(notes, `[[`, integer(1), "save"))]
+# Point each file to its last save. Notes can arrive in any order, some after
+# an earlier try, and a clock can step back, so each note has its number in
+# the batch. Forked processes go on from the same number, and only one
+# process saves a given file.
+.st_batch_point <- function(catalog, path, notes) {
+  field <- function(name) vapply(notes, `[[`, character(1), name)
+  versions <- function() {
+    vapply(notes, function(note) note$version$version_id, character(1))
+  }
+  notes <- notes[field("catalog_path") == path &
+    versions() %in% catalog$versions$version_id]
+  notes <- notes[order(vapply(notes, `[[`, integer(1), "save"))]
+  notes <- notes[!duplicated(field("artifact_id"), fromLast = TRUE)]
+
+  files <- field("artifact_id")
+  newest <- versions()
+  formats <- field("format")
+  catalog$artifacts[match(files, artifact_id), `:=`(
+    latest_version_id = newest, format = formats
+  )]
+
+  return(catalog)
+}
+
+# What the drive holds is what the batch knows from now on.
+.st_batch_known <- function(batch, path, catalog) {
+  batch$present[[path]] <- batch$present[[path]] || nrow(catalog$versions) > 0L
+  batch$start[[path]] <- data.table::copy(catalog)
+
+  return(batch)
 }
 
 # A missing catalog looks like a new store. Never replace known history.

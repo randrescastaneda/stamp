@@ -49,7 +49,9 @@ the batch, adds the missing versions in one write per store and closes
 the batch. If it fails, the batch keeps the notes, even if some stores
 were updated, and refuses new saves. Check the stores and call
 \code{st_batch_finish()} again in the same session. To withdraw the notes
-instead, call \code{st_batch_take()}.
+instead, call \code{st_batch_take()}. It reads the stores again, because a
+version can be recorded even if the drive reported an error. If they
+cannot be read, the batch goes on refusing new saves.
 
 If the session ends, pending notes are lost. After a complete live file
 and its sidecar were written, an ordinary save of the same object can
