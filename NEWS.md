@@ -1,5 +1,12 @@
 # stamp (development version)
 
+* New `st_batch_start()`, `st_batch_take()` and `st_batch_finish()`: many
+  saves with one update of each catalog. Processes forked from the session
+  that opened the batch can save different files at the same time.
+* A save asks a network drive for much less: only missing folders are
+  created, a disk that cannot lock files is asked once per session, and the
+  version folder is written in place instead of being moved.
+
 * New execution records work when the same store is opened at another
   address, with different capitalization or with another version of R.
   Old records remain valid only at their original address. Older versions

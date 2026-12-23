@@ -14,14 +14,28 @@
 #' Ensure directory exists (idempotent)
 #'
 #' Create `path` if it does not already exist. Intermediate directories
-#' are created as needed.
+#' are created as needed, and only those that are missing: on a network
+#' drive, asking for each level of a deep path takes seconds.
 #'
 #' @param path Character scalar path to a directory.
 #' @return Invisibly returns `NULL`.
 #' @keywords internal
 .st_dir_create <- function(path) {
-  if (!fs::dir_exists(path)) {
-    fs::dir_create(path, recurse = TRUE)
+  path <- as.character(path)
+  missing <- character()
+  while (!dir.exists(path)) {
+    missing <- c(path, missing)
+    parent <- dirname(path)
+    if (identical(parent, path)) break
+    path <- parent
+  }
+  for (one in missing) {
+    # Another process may create it at the same moment: only its absence
+    # afterwards is a failure.
+    dir.create(one, showWarnings = FALSE)
+    if (!dir.exists(one)) {
+      cli::cli_abort("Could not create the folder {.file {one}}.")
+    }
   }
   invisible(NULL)
 }

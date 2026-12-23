@@ -14,6 +14,7 @@ Invisibly returns \code{NULL}.
 }
 \description{
 Create \code{path} if it does not already exist. Intermediate directories
-are created as needed.
+are created as needed, and only those that are missing: on a network
+drive, asking for each level of a deep path takes seconds.
 }
 \keyword{internal}

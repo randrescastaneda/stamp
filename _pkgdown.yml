@@ -58,6 +58,7 @@ reference:
       - st_latest
       - st_catalog_query
       - st_prune_versions
+      - st_batch_start
       - st_rebuild
       - st_plan_rebuild
       - st_execution_info

@@ -55,5 +55,8 @@ local({
 }
 \seealso{
 \code{\link[=st_versions]{st_versions()}} to query all versions for a single artifact.
+
+Other version-store:
+\code{\link[=st_batch_start]{st_batch_start()}}
 }
 \concept{version-store}

@@ -374,7 +374,7 @@ st_save <- function(
   x_sanitized <- st_sanitize_for_hash(x)
 
   # Ensure storage directory exists (idempotent)
-  fs::dir_create(fs::path_dir(storage_path), recurse = TRUE)
+  .st_dir_create(fs::path_dir(storage_path))
 
   # Write + sidecar + catalog under a best-effort file lock
   decision_error <- NULL
@@ -1528,14 +1528,18 @@ st_should_save <- function(path, x = NULL, code = NULL, alias = NULL,
 
 #' @keywords internal
 .st_write_atomic <- function(obj, path, writer, overwrite = FALSE) {
-  dir.create(fs::path_dir(path), recursive = TRUE, showWarnings = FALSE)
+  .st_dir_create(fs::path_dir(path))
 
   tmp <- paste0(
     path,
     ".tmp-",
     sprintf("%08x", sample.int(.Machine$integer.max, 1))
   )
-  on.exit(try(fs::file_delete(tmp), silent = TRUE), add = TRUE)
+  moved <- FALSE
+  on.exit(
+    if (!moved) try(fs::file_delete(tmp), silent = TRUE),
+    add = TRUE
+  )
 
   writer(obj, tmp) # e.g., qs::qsave / saveRDS / jsonlite::write_json ...
 
@@ -1548,6 +1552,7 @@ st_should_save <- function(path, x = NULL, code = NULL, alias = NULL,
     }
   }
   fs::file_move(tmp, path) # same-filesystem rename replaces the destination
+  moved <- TRUE
   invisible(path)
 }
 
@@ -1563,7 +1568,14 @@ st_should_save <- function(path, x = NULL, code = NULL, alias = NULL,
   # side-effect, e.g. `result <<- ...` inside a lock block).
   eval_env <- parent.frame()
   if (requireNamespace("filelock", quietly = TRUE)) {
-    dir.create(dirname(lockfile), recursive = TRUE, showWarnings = FALSE)
+    .st_dir_create(dirname(lockfile))
+
+    # The answer is the same for every file of one disk, and each attempt
+    # writes a file, so a disk that cannot lock is asked once per session.
+    disk <- as.character(fs::file_info(dirname(lockfile))$device_id)
+    if (disk %in% st_state_get("disks_without_lock")) {
+      return(eval(substitute(expr), envir = eval_env))
+    }
 
     # Some file systems cannot lock files at all (for example a network
     # share mounted on macOS). The lock is best effort, so run unlocked
@@ -1581,6 +1593,9 @@ st_should_save <- function(path, x = NULL, code = NULL, alias = NULL,
     )
 
     if (!lock_supported) {
+      st_state_set(
+        disks_without_lock = c(st_state_get("disks_without_lock"), disk)
+      )
       cli::cli_warn(
         c(
           "File locking is not supported where {.file {path}} is stored.",

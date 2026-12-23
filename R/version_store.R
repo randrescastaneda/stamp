@@ -280,6 +280,13 @@
 #' @keywords internal
 .st_catalog_read <- function(alias = NULL) {
   p <- .st_catalog_path(alias = alias)
+  in_batch <- .st_batch_catalog(p)
+  if (!is.null(in_batch)) {
+    # A copy: callers change their catalog in place.
+    in_batch$artifacts <- data.table::copy(in_batch$artifacts)
+    in_batch$versions <- data.table::copy(in_batch$versions)
+    return(in_batch)
+  }
   cat <- if (fs::file_exists(p)) .st_read_qs2(p) else .st_catalog_empty()
   # Coerce to data.table invariant if loaded catalog used older data.frame layout
   if (!is.data.table(cat$artifacts)) {
@@ -916,75 +923,36 @@ st_lineage <- function(path, depth = 1L, alias = NULL) {
   if (fs::dir_exists(vdir)) {
     cli::cli_abort("Version snapshot {.field {version_id}} already exists; snapshots are immutable.")
   }
-  .st_dir_create(fs::path_dir(vdir))
-  staged <- fs::file_temp(tmp_dir = fs::path_dir(vdir), pattern = "snapshot-")
-  .st_dir_create(staged)
-  on.exit(unlink(staged, recursive = TRUE), add = TRUE)
+  # The version folder is written in place. Nothing reads it until the
+  # catalog names it, and the catalog is written last; a folder left half
+  # written is removed here, and one left by a crash is never reused (see
+  # .st_catalog_new_entry()).
+  .st_dir_create(vdir)
+  complete <- FALSE
+  on.exit(if (!complete) unlink(vdir, recursive = TRUE), add = TRUE)
 
   # Get actual artifact path for copying
   artifact_path <- .st_artifact_path(rel_path, alias = alias)
 
   # artifact copy
-  fs::file_copy(artifact_path, fs::path(staged, "artifact"))
+  fs::file_copy(artifact_path, fs::path(vdir, "artifact"))
 
   # sidecars (if present)
   scj <- .st_sidecar_path(rel_path, "json", alias = alias)
   scq <- .st_sidecar_path(rel_path, "qs2", alias = alias)
   if (fs::file_exists(scj)) {
-    fs::file_copy(scj, fs::path(staged, "sidecar.json"))
+    fs::file_copy(scj, fs::path(vdir, "sidecar.json"))
   }
   if (fs::file_exists(scq)) {
-    fs::file_copy(scq, fs::path(staged, "sidecar.qs2"))
+    fs::file_copy(scq, fs::path(vdir, "sidecar.qs2"))
   }
 
   # parents snapshot
-  .st_version_write_parents(staged, parents)
-  .st_move_with_retry(staged, vdir)
+  .st_version_write_parents(vdir, parents)
+  complete <- TRUE
 
   invisible(vdir)
 }
-
-# Move `from` to `to`, trying again after a pause when the move fails.
-# A network share can refuse to rename a folder while a file just written
-# into it is still open on the server (a virus scan of a large file, for
-# example). The pause doubles after each failed attempt, up to
-# `max_wait_seconds`: with the defaults the move is tried for about 47
-# seconds. The last failure is raised when no attempt succeeds.
-#' @keywords internal
-.st_move_with_retry <- function(
-  from,
-  to,
-  attempts         = 10L,
-  wait_seconds     = 0.5,
-  max_wait_seconds = 8
-) {
-  for (attempt in seq_len(attempts)) {
-    failure <- tryCatch(
-      {
-        fs::file_move(from, to)
-        NULL
-      },
-      error = function(cnd) cnd
-    )
-
-    if (is.null(failure)) {
-      return(invisible(to))
-    }
-    if (attempt < attempts) {
-      Sys.sleep(.st_move_retry_wait(attempt, wait_seconds, max_wait_seconds))
-    }
-  }
-
-  stop(failure)
-}
-
-# Seconds to wait after failed attempt number `attempt`: `wait_seconds`,
-# doubled after each attempt and never more than `max_wait_seconds`.
-#' @keywords internal
-.st_move_retry_wait <- function(attempt, wait_seconds, max_wait_seconds) {
-  min(wait_seconds * 2^(attempt - 1L), max_wait_seconds)
-}
-
 
 .st_version_dir_latest <- function(rel_path, alias = NULL) {
   vid <- st_latest(rel_path, alias = alias)
@@ -1084,48 +1052,103 @@ st_lineage <- function(path, depth = 1L, alias = NULL) {
   commit_files = NULL
 ) {
   catalog_path <- .st_catalog_path(alias = alias)
+  new_entry <- function(cat) {
+    .st_catalog_new_entry(
+      cat,
+      artifact_path = artifact_path,
+      format = format,
+      size_bytes = size_bytes,
+      content_hash = content_hash,
+      code_hash = code_hash,
+      created_at = created_at,
+      sidecar_format = sidecar_format,
+      alias = alias,
+      parents = parents
+    )
+  }
+
+  # In a batch the catalog is written once, when the batch is finished.
+  if (!is.null(.st_batch_catalog(catalog_path))) {
+    entry <- new_entry(.st_catalog_read(alias = alias))
+    if (!is.null(commit_files)) commit_files(entry$version$version_id)
+    .st_batch_note(entry, catalog_path)
+    return(entry$version$version_id)
+  }
+
   lock_path <- fs::path(fs::path_dir(catalog_path), "catalog.lock")
   vid <- NULL
 
   .st_with_lock(lock_path, {
     cat <- .st_catalog_read(alias = alias)
+    entry <- new_entry(cat)
+    vid <- entry$version$version_id
 
-    # The identifier depends on what the catalog already records for this
-    # artifact, so it is resolved under the lock, on the catalog just read.
-    aid <- .st_artifact_id(artifact_path, alias = alias, catalog = cat)
-    vid <- secretbase::siphash13(
-      paste(
-        aid,
-        content_hash %||% "",
-        code_hash %||% "",
-        created_at %||% "",
-        sep = "|"
-      )
+    # Allocate the immutable ID under this lock, but publish its snapshot
+    # before the catalog pointer. Failed snapshot writes must not be indexed.
+    if (!is.null(commit_files)) commit_files(vid)
+    .st_catalog_write(.st_catalog_add_entry(cat, entry), alias = alias)
+  })
+
+  vid
+}
+
+# What the catalog must say about one new version: the artifact, its version
+# row and its parents. The identifier depends on what `cat` already records
+# for this artifact.
+.st_catalog_new_entry <- function(
+  cat,
+  artifact_path,
+  format,
+  size_bytes,
+  content_hash,
+  code_hash,
+  created_at,
+  sidecar_format,
+  alias,
+  parents
+) {
+  aid <- .st_artifact_id(artifact_path, alias = alias, catalog = cat)
+  base_vid <- secretbase::siphash13(
+    paste(
+      aid,
+      content_hash %||% "",
+      code_hash %||% "",
+      created_at %||% "",
+      sep = "|"
     )
+  )
 
-    # Equal-content semantic versions may share the clock's timestamp.
-    base_vid <- vid
-    suffix <- 1L
-    rel_path <- as.character(fs::path_rel(
-      artifact_path, start = .st_normalize_path(.st_root_dir(alias = alias))
-    ))
-    while (vid %in% cat$versions$version_id ||
-           fs::dir_exists(.st_version_dir(rel_path, vid, alias = alias))) {
-      suffix <- suffix + 1L
-      vid <- paste0(base_vid, sprintf("-%010d", suffix))
-    }
+  # Equal-content semantic versions may share the clock's timestamp.
+  vid <- base_vid
+  suffix <- 1L
+  rel_path <- as.character(fs::path_rel(
+    artifact_path, start = .st_normalize_path(.st_root_dir(alias = alias))
+  ))
+  while (vid %in% cat$versions$version_id ||
+         fs::dir_exists(.st_version_dir(rel_path, vid, alias = alias))) {
+    suffix <- suffix + 1L
+    vid <- paste0(base_vid, sprintf("-%010d", suffix))
+  }
 
-    # Upsert artifact row using helper
-    cat <- .st_catalog_upsert_artifact(
-      cat,
-      artifact_id = aid,
-      path = artifact_path,
-      format = format,
-      latest_version_id = vid
+  parent_rows <- lapply(.st_parents_normalize(parents), function(p) {
+    data.table(
+      # The same identifier as for the child. A parent outside this alias
+      # root keeps the absolute-path identifier.
+      parent_artifact_id = .st_artifact_id(
+        p$path, alias = alias, catalog = cat
+      ),
+      parent_version_id = as.character(p$version_id),
+      child_artifact_id = aid,
+      child_version_id = vid
     )
+  })
 
-    # Append version row using helper (ensures consistent coercion)
-    new_v <- data.table(
+  list(
+    alias = alias %||% "default",
+    artifact_id = aid,
+    path = artifact_path,
+    format = format,
+    version = data.table(
       version_id = vid,
       artifact_id = aid,
       content_hash = content_hash %||% NA_character_,
@@ -1133,44 +1156,29 @@ st_lineage <- function(path, depth = 1L, alias = NULL) {
       size_bytes = as.numeric(size_bytes),
       created_at = as.character(created_at),
       sidecar_format = sidecar_format
+    ),
+    parents = rbindlist(parent_rows, use.names = TRUE, fill = TRUE)
+  )
+}
+
+# The catalog with one more version.
+.st_catalog_add_entry <- function(cat, entry) {
+  cat <- .st_catalog_upsert_artifact(
+    cat,
+    artifact_id = entry$artifact_id,
+    path = entry$path,
+    format = entry$format,
+    latest_version_id = entry$version$version_id
+  )
+  cat <- .st_catalog_append_version(cat, entry$version)
+  if (nrow(entry$parents)) {
+    cat$parents_index <- rbindlist(
+      list(cat$parents_index, entry$parents),
+      use.names = TRUE,
+      fill = TRUE
     )
-    cat <- .st_catalog_append_version(cat, new_v)
-
-    # Append parent relationships into parents_index (if provided)
-    if (!is.null(parents) && length(parents)) {
-      parents <- .st_parents_normalize(parents)
-      if (length(parents)) {
-        rows <- lapply(parents, function(p) {
-          # For each parent, compute its artifact_id the same way we do for
-          # the child. A parent outside this alias root keeps the
-          # absolute-path identifier.
-          parent_aid <- .st_artifact_id(p$path, alias = alias, catalog = cat)
-
-          data.table(
-            parent_artifact_id = parent_aid,
-            parent_version_id = as.character(p$version_id),
-            child_artifact_id = aid,
-            child_version_id = vid
-          )
-        })
-        cat$parents_index <- rbindlist(
-          list(
-            cat$parents_index,
-            rbindlist(rows, use.names = TRUE, fill = TRUE)
-          ),
-          use.names = TRUE,
-          fill = TRUE
-        )
-      }
-    }
-
-    # Allocate the immutable ID under this lock, but publish its snapshot
-    # before the catalog pointer. Failed snapshot writes must not be indexed.
-    if (!is.null(commit_files)) commit_files(vid)
-    .st_catalog_write(cat, alias = alias)
-  })
-
-  vid
+  }
+  cat
 }
 
 
@@ -1198,7 +1206,7 @@ st_lineage <- function(path, depth = 1L, alias = NULL) {
   if (is.null(parents) || !length(parents)) {
     return(invisible(NULL))
   }
-  fs::dir_create(version_dir, recurse = TRUE)
+  .st_dir_create(version_dir)
   pfile <- fs::path(version_dir, "parents.json")
   tmp <- fs::file_temp(
     tmp_dir = fs::path_dir(pfile),

@@ -36,7 +36,7 @@ m2_state_request <- function(store, file = "result.rds", parents = list()) {
   )
 }
 
-test_that("M2 adds only the two approved public execution interfaces", {
+test_that("the public functions are the approved ones and those of the batch", {
   expected <- c("st_add_pk", "st_alias_get", "st_alias_list", "st_builders",
     "st_catalog_query", "st_changed", "st_changed_reason", "st_children",
     "st_clear_builders", "st_filter", "st_formats", "st_get_pk", "st_hash_obj",
@@ -45,7 +45,8 @@ test_that("M2 adds only the two approved public execution interfaces", {
     "st_opts_reset", "st_pk", "st_plan_rebuild", "st_prune_versions",
     "st_read_sidecar", "st_rebuild", "st_register_builder", "st_register_format",
     "st_restore", "st_save", "st_should_save", "st_switch", "st_versions",
-    "st_with_pk", "st_execution_info", "st_record_outcome")
+    "st_with_pk", "st_execution_info", "st_record_outcome",
+    "st_batch_start", "st_batch_take", "st_batch_finish")
   expect_setequal(getNamespaceExports("stamp"), expected)
   expect_identical(names(formals(getExportedValue("stamp", "st_execution_info"))),
     c("path", "receipt_id", "alias"))
