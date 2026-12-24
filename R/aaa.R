@@ -250,6 +250,7 @@ utils::globalVariables(c(
   "child_artifact_id",
   "child_version_id",
   "artifact_path",
+  "corrupt",
   "size_bytes",
   "..available_cols",
   "..partitioning",

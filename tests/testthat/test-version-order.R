@@ -128,3 +128,47 @@ test_that("a days policy keeps the last save even outside the time window", {
   expect_identical(st_versions("x.rds")$version_id, c(last, recent))
   expect_identical(st_catalog_query()$version_id, last)
 })
+
+test_that("the order of one file does not depend on another file", {
+  local_order_store()
+  ids <- vapply(1:2, save_at, character(1))
+  other <- vapply(1:2, save_at, character(1), file = "other.rds")
+  # An older stamp wrote the last row of the other file.
+  catalog <- .st_catalog_read()
+  data.table::set(catalog$versions, 4L, "save_number", NA_integer_)
+  .st_catalog_write(catalog)
+  st_prune_versions(policy = 1, dry_run = FALSE)
+  expect_identical(st_versions("x.rds")$version_id, ids[2])
+  expect_identical(st_versions("other.rds")$version_id, other[1])
+})
+
+test_that("a row without a time is never the version that pruning keeps", {
+  for (numbers in c("all", "none", "not the corrupt row")) {
+    for (corrupt in c(1L, 3L)) {
+      for (time in c(NA_character_, "")) {
+        local_order_store()
+        # The clock steps back only when every good row has a number.
+        day <- if (numbers == "none") 1:3 else 9:7
+        ids <- mapply(save_at, 1:3, day = day)
+        catalog <- .st_catalog_read()
+        data.table::set(catalog$versions, corrupt, "created_at", time)
+        if (numbers == "none") {
+          catalog$versions$save_number <- NULL
+        } else if (numbers != "all") {
+          data.table::set(catalog$versions, corrupt, "save_number", NA_integer_)
+        }
+        .st_catalog_write(catalog)
+        good <- rev(ids[-corrupt])
+        listed <- suppressWarnings(st_versions("x.rds")$version_id)
+        expect_identical(listed, good)
+
+        st_prune_versions(policy = 2, dry_run = FALSE)
+        expect_identical(st_versions("x.rds")$version_id, good)
+        expect_identical(st_catalog_query()$version_id, good[1])
+        st_prune_versions(policy = 1, dry_run = FALSE)
+        expect_identical(st_versions("x.rds")$version_id, good[1])
+        expect_identical(st_catalog_query()$version_id, good[1])
+      }
+    }
+  }
+})

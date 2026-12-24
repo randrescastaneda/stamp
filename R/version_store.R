@@ -432,7 +432,7 @@ st_versions <- function(path, alias = NULL) {
   }
 
   # Drop corrupt rows
-  bad <- is.na(out$created_at) | !nzchar(out$created_at)
+  bad <- .st_no_time(out$created_at)
   if (any(bad)) {
     dropped <- sum(bad)
     cli::cli_warn(c(
@@ -454,7 +454,8 @@ st_versions <- function(path, alias = NULL) {
 # Return catalog row positions, newest first within each file. Older stamps
 # append rows without numbers. Only saves after the last such row are known
 # to be newer, so keep the time order through that row. Pruning it can make
-# earlier save numbers count again.
+# earlier save numbers count again. A corrupt row, without a time, is never a
+# version to read or keep: it goes last and does not affect the other rows.
 .st_newest_first <- function(versions) {
   number <- versions[["save_number"]] %||% integer(nrow(versions))
   rows <- data.table(
@@ -464,14 +465,20 @@ st_versions <- function(path, alias = NULL) {
     created_at = as.character(versions$created_at),
     version_id = versions$version_id
   )
+  rows[, corrupt := .st_no_time(created_at)]
   if (anyNA(rows$number)) {
     rows[, number := {
-      last_missing <- max(0L, which(is.na(number)))
+      last_missing <- max(0L, which(is.na(number) & !corrupt))
       fifelse(seq_len(.N) > last_missing, number, 0L)
     }, by = artifact_id]
   }
-  setorder(rows, artifact_id, -number, -created_at, -version_id)
+  setorder(rows, artifact_id, corrupt, -number, -created_at, -version_id)
   return(rows$position)
+}
+
+# Versions without a time are corrupt catalog rows.
+.st_no_time <- function(created_at) {
+  is.na(created_at) | !nzchar(created_at)
 }
 
 #' Get the latest version_id for an artifact path
