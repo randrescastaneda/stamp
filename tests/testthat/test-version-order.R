@@ -143,32 +143,30 @@ test_that("the order of one file does not depend on another file", {
 })
 
 test_that("a row without a time is never the version that pruning keeps", {
-  for (numbers in c("all", "none", "not the corrupt row")) {
-    for (corrupt in c(1L, 3L)) {
-      for (time in c(NA_character_, "")) {
-        local_order_store()
-        # The clock steps back only when every good row has a number.
-        day <- if (numbers == "none") 1:3 else 9:7
-        ids <- mapply(save_at, 1:3, day = day)
-        catalog <- .st_catalog_read()
-        data.table::set(catalog$versions, corrupt, "created_at", time)
-        if (numbers == "none") {
-          catalog$versions$save_number <- NULL
-        } else if (numbers != "all") {
-          data.table::set(catalog$versions, corrupt, "save_number", NA_integer_)
-        }
-        .st_catalog_write(catalog)
-        good <- rev(ids[-corrupt])
-        listed <- suppressWarnings(st_versions("x.rds")$version_id)
-        expect_identical(listed, good)
-
-        st_prune_versions(policy = 2, dry_run = FALSE)
-        expect_identical(st_versions("x.rds")$version_id, good)
-        expect_identical(st_catalog_query()$version_id, good[1])
-        st_prune_versions(policy = 1, dry_run = FALSE)
-        expect_identical(st_versions("x.rds")$version_id, good[1])
-        expect_identical(st_catalog_query()$version_id, good[1])
-      }
+  cases <- expand.grid(
+    numbers = c("all", "none", "not the corrupt row"), corrupt = c(1L, 3L),
+    time = c(NA, ""), keep = 2:1, stringsAsFactors = FALSE
+  )
+  for (case in split(cases, seq_len(nrow(cases)))) {
+    local_order_store()
+    # The clock steps back only when every good row has a number.
+    day <- if (case$numbers == "none") 1:3 else 9:7
+    ids <- mapply(save_at, 1:3, day = day)
+    catalog <- .st_catalog_read()
+    data.table::set(catalog$versions, case$corrupt, "created_at", case$time)
+    if (case$numbers == "none") {
+      catalog$versions$save_number <- NULL
+    } else if (case$numbers != "all") {
+      data.table::set(catalog$versions, case$corrupt, "save_number", NA_integer_)
     }
+    .st_catalog_write(catalog)
+    good <- rev(ids[-case$corrupt])
+    listed <- suppressWarnings(st_versions("x.rds")$version_id)
+    expect_identical(listed, good)
+
+    # Straight to one version too, while the corrupt row is still there.
+    st_prune_versions(policy = case$keep, dry_run = FALSE)
+    expect_identical(st_versions("x.rds")$version_id, good[seq_len(case$keep)])
+    expect_identical(st_catalog_query()$version_id, good[1])
   }
 })
