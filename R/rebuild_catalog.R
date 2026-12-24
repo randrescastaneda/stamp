@@ -42,14 +42,24 @@
 #' this catalog, so register it first. Folders reached through a symbolic link
 #' are not read and not reported.
 #'
+#' The ID of a version is made from the place of its file and from the content,
+#' code and time in its note, so the repair can confirm these. When they do not
+#' fit, the version stays listed and `notes_differ` names it with the field
+#' `version_id`: a value changed, or somebody renamed or moved a folder. The ID
+#' does not cover the size and the format. The repair does not compare notes
+#' with the data, so another possible size is taken as it is.
+#'
 #' With `st_opts(meta_format = "both")` each version has two copies of its note.
-#' The repair compares them. It takes a field that one copy lost from the
-#' other. When both have a value and they differ, it uses the JSON copy, as
-#' [st_read_sidecar()] does for ordinary notes. With only one copy, a lost
-#' field is empty in the catalog and `notes_differ` names it. A changed value
-#' that is still possible, such as another valid time, is taken as it is: the
-#' repair does not compare a note with the data. It does not change the notes
-#' either, so [st_read_sidecar()] can still refuse a damaged one.
+#' The repair compares them. When they differ it uses the one that fits the
+#' version ID, else the JSON copy, and it takes a field that one copy lost from
+#' the other. A field that no copy has is empty in the catalog, and
+#' `notes_differ` names it. The repair does not change the notes, so
+#' [st_read_sidecar()] can still refuse a damaged one.
+#'
+#' Two versions never have the same ID. When somebody copied the folder of a
+#' file to another place in the store, the copies are left out as `copy of` the
+#' original. Move such a copy out of the store: with or without a repair, a
+#' save there would be added to the versions of the original.
 #'
 #' The repair knows only what is in the store. When the whole folder of a file,
 #' of an older version or of an older execution record is gone, the result does
@@ -237,8 +247,12 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
   no_code <- "code_hash" %in% names(meta) &&
     (!length(meta$code_hash) || is.na(meta$code_hash))
   right <- c(
-    created_at = text("created_at", "^[0-9T:.-]+Z$") &&
-      !is.na(.st_parse_utc_times(meta$created_at)),
+    created_at = text("created_at", "^[0-9T:-]{19}([.][0-9]+)?Z$") && {
+      # R turns 60 seconds into the next minute, so write the time back.
+      second <- substr(meta$created_at, 1L, 19L)
+      parsed <- .st_parse_utc_times(paste0(second, "Z"))
+      identical(format(parsed, "%Y-%m-%dT%H:%M:%S", tz = "UTC"), second)
+    },
     format = .st_proof_string(meta$format) && meta$format %in% st_formats(),
     size_bytes = is.numeric(size) && length(size) == 1L &&
       is.finite(size) && size >= 0 && size == trunc(size),
@@ -247,6 +261,28 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
     parents = "parents" %in% names(meta)
   )
   names(right)[!right]
+}
+
+# The ID of a version is the hash of the ID of its file and the content, code
+# and time in its note (see .st_catalog_new_entry()), so it confirms them.
+.st_fits_version_id <- function(meta, version_id, file_ids) {
+  value <- function(x) if (length(x)) as.character(x) else NA_character_
+  facts <- paste(value(meta$content_hash), value(meta$code_hash),
+    value(meta$created_at), sep = "|")
+  hashes <- vapply(paste(file_ids, facts, sep = "|"), secretbase::siphash13,
+    character(1))
+  sub("-[0-9]{10}$", "", version_id) %in% hashes
+}
+
+# The IDs that a file can have: from its place in the store, or, in older
+# releases, from the address that its notes record.
+.st_possible_file_ids <- function(id, notes) {
+  places <- unlist(lapply(notes, function(note) {
+    if (.st_proof_string(note$meta$path)) note$meta$path
+  }))
+  places <- unique(c(places, if (length(places)) .st_norm_path(places)))
+  unique(c(id, vapply(places, secretbase::siphash13, character(1),
+    USE.NAMES = FALSE)))
 }
 
 # A drive fault must stop the repair, a damaged note must not. Bytes that make
@@ -448,18 +484,22 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
     list(json = json, qs = qs,
       mode = fifelse(!is.na(json), fifelse(has_qs, "both", "json"), "qs2"))
   }
-  # The JSON note counts, unless only the qs2 one says when and where. A field
-  # that one copy lost comes from the other. `fields` names what differs, or
-  # what is in no copy.
-  read <- function(notes, i, norm) {
-    json <- .st_recover_note(notes$json[i])
-    qs <- .st_recover_note(notes$qs[i])
+  copies <- function(notes, i) {
+    list(json = .st_recover_note(notes$json[i]),
+      qs = .st_recover_note(notes$qs[i]))
+  }
+  # The JSON note counts, unless only the qs2 one says when and where, or
+  # `fits` the version. A field that one copy lost comes from the other.
+  # `fields` names what differs, or what is in no copy.
+  choose <- function(copies, norm, fits = function(note) TRUE) {
+    json <- copies$json
+    qs <- copies$qs
     if (is.null(json) || is.null(qs)) return(json %||% qs)
     usable <- function(note) {
       .st_proof_string(note$meta$created_at) &&
         .st_same_artifact_location(note$meta$path, norm)
     }
-    use_qs <- usable(qs) && !usable(json)
+    use_qs <- usable(qs) && (!usable(json) || (fits(qs) && !fits(json)))
     note <- if (use_qs) qs else json
     other <- if (use_qs) json else qs
     if (!usable(note)) return(note)
@@ -491,10 +531,16 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
   for (group in split(seq_along(dirs), index)) {
     k <- index[group[1L]]
     norm <- norms[[k]]
-    current <- read(live, k, norm)
+    current <- choose(copies(live, k), norm)
     unsure <- any(c("created_at", "content_hash") %in% current$conflicts)
+    found_notes <- lapply(group, function(i) if (data[i]) copies(saved, i))
+    file_ids <- .st_possible_file_ids(ids[k],
+      c(unlist(found_notes, recursive = FALSE), list(current)))
     for (i in group) {
-      note <- if (data[i]) read(saved, i, norm)
+      fits <- function(note) {
+        .st_fits_version_id(note$meta, basename(dirs[i]), file_ids)
+      }
+      note <- choose(found_notes[[match(i, group)]], norm, fits)
       meta <- note$meta
       reason <- if (!data[i]) {
         "missing data file"
@@ -511,6 +557,12 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
         reason = reason %||% NA_character_)
       rows[[i]] <- row
       if (!is.null(reason)) next
+
+      # When a lost fact is named already, the ID cannot fit.
+      facts <- c("created_at", "content_hash", "code_hash")
+      if (!any(facts %in% note$fields) && !fits(note)) {
+        note$fields <- c(note$fields, "version_id")
+      }
 
       # Use the other list when one is damaged. With both damaged, keep what
       # can be read, as a save does with an incomplete list.
@@ -545,6 +597,7 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
         created_at = meta$created_at, sidecar_format = mode,
         save_number = NA_integer_, different = different,
         fields = toString(note$fields), unsure = unsure,
+        own = .st_fits_version_id(meta, basename(dirs[i]), ids[k]),
         matches = .st_proof_string(meta$content_hash) &&
           identical(meta$created_at, current$meta$created_at) &&
           identical(meta$content_hash, current$meta$content_hash),
@@ -558,6 +611,18 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
   empty <- data.table(file = character(), version_id = character(),
     reason = character())
   versions <- rbindlist(c(list(empty), rows), fill = TRUE)
+  # stamp never gives two versions the same ID, so one is in a copy that
+  # somebody made by hand. The original is the one whose place the ID
+  # confirms, else the deepest: a note records the whole place.
+  if (any(is.na(versions$reason))) {
+    own <- original <- row <- NULL
+    versions[, row := .I]
+    first <- versions[is.na(reason)][order(-own, -nchar(file))]
+    first[, original := file[1L], by = version_id]
+    copied <- first[file != original]
+    set(versions, copied$row, "reason", paste("copy of", copied$original))
+    links[copied$row] <- list(NULL)
+  }
   left_out <- rbind(others,
     versions[!is.na(versions$reason), names(empty), with = FALSE])
   good <- versions[is.na(versions$reason)]

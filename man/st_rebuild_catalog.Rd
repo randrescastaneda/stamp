@@ -74,14 +74,24 @@ That includes a copy made without its hidden folders. Its files would enter
 this catalog, so register it first. Folders reached through a symbolic link
 are not read and not reported.
 
+The ID of a version is made from the place of its file and from the content,
+code and time in its note, so the repair can confirm these. When they do not
+fit, the version stays listed and \code{notes_differ} names it with the field
+\code{version_id}: a value changed, or somebody renamed or moved a folder. The ID
+does not cover the size and the format. The repair does not compare notes
+with the data, so another possible size is taken as it is.
+
 With \code{st_opts(meta_format = "both")} each version has two copies of its note.
-The repair compares them. It takes a field that one copy lost from the
-other. When both have a value and they differ, it uses the JSON copy, as
-\code{\link[=st_read_sidecar]{st_read_sidecar()}} does for ordinary notes. With only one copy, a lost
-field is empty in the catalog and \code{notes_differ} names it. A changed value
-that is still possible, such as another valid time, is taken as it is: the
-repair does not compare a note with the data. It does not change the notes
-either, so \code{\link[=st_read_sidecar]{st_read_sidecar()}} can still refuse a damaged one.
+The repair compares them. When they differ it uses the one that fits the
+version ID, else the JSON copy, and it takes a field that one copy lost from
+the other. A field that no copy has is empty in the catalog, and
+\code{notes_differ} names it. The repair does not change the notes, so
+\code{\link[=st_read_sidecar]{st_read_sidecar()}} can still refuse a damaged one.
+
+Two versions never have the same ID. When somebody copied the folder of a
+file to another place in the store, the copies are left out as \verb{copy of} the
+original. Move such a copy out of the store: with or without a repair, a
+save there would be added to the versions of the original.
 
 The repair knows only what is in the store. When the whole folder of a file,
 of an older version or of an older execution record is gone, the result does

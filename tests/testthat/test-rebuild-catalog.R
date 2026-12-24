@@ -161,12 +161,15 @@ test_that("equal content and time use exact notes before breaking ties by ID", {
   note <- file.path(duplicate, "sidecar.json")
   cat(" ", file = note, append = TRUE)
   fs::file_delete(.st_catalog_path())
-  first <- st_rebuild_catalog(dry_run = FALSE)
+  # The name of the copied folder does not fit its note.
+  expect_warning(first <- st_rebuild_catalog(dry_run = FALSE), "notes")
+  expect_identical(first$notes_differ$version_id, "zzz")
   expect_identical(nrow(first$uncertain), 0L)
   expect_identical(st_latest("x.rds"), last)
   fs::file_copy(file.path(original, "sidecar.json"), note, overwrite = TRUE)
   fs::file_delete(.st_catalog_path())
-  expect_warning(result <- st_rebuild_catalog(dry_run = FALSE), "uncertain")
+  result <- suppressWarnings(st_rebuild_catalog(dry_run = FALSE))
+  expect_match(result$uncertain$reason, "several matching notes")
   expect_identical(result$uncertain$file, "x.rds")
   expect_identical(st_latest("x.rds"), "zzz")
   expect_identical(.st_catalog_read()$versions$save_number, c(NA, 1L))
@@ -900,4 +903,92 @@ test_that("a real time in the other copy replaces a damaged one", {
   result <- .st_catalog_from_folders("default")
   expect_equal(result$catalog, before$catalog)
   expect_identical(result$notes_differ$fields, "created_at")
+})
+
+test_that("the version ID shows a changed time, content or code", {
+  local_repair_store(mode = "json")
+  code <- function(x) x
+  local_mocked_bindings(.st_now_utc = function() "2020-01-01T10:20:40.000000Z")
+  first <- st_save(1L, "x.rds", code = code, verbose = FALSE)$version_id
+  repair_save(2L, 2L)
+  expect_identical(nrow(.st_catalog_from_folders("default")$notes_differ), 0L)
+  note <- file.path(.st_version_dir("x.rds", first), "sidecar.json")
+  text <- readLines(note)
+  meta <- jsonlite::read_json(note)
+  other <- function(hash) chartr("0123456789abcdef", "123456789abcdef0", hash)
+  for (change in list(c("10:20:40", "10:20:41"),
+                      c(meta$content_hash, other(meta$content_hash)),
+                      c(meta$code_hash, other(meta$code_hash)))) {
+    writeLines(sub(change[1L], change[2L], text, fixed = TRUE), note)
+    result <- .st_catalog_from_folders("default")
+    expect_identical(result$notes_differ$version_id, first)
+    expect_identical(result$notes_differ$fields, "version_id")
+    expect_identical(result$catalog$versions[, .N], 2L)
+  }
+  # A second that does not exist is no time at all.
+  writeLines(sub("10:20:40", "10:20:60", text, fixed = TRUE), note)
+  result <- .st_catalog_from_folders("default")
+  expect_identical(result$left_out$version_id, first)
+  expect_match(result$left_out$reason, "save time")
+})
+
+test_that("of two copies of a note the one that fits the version ID counts", {
+  local_repair_store(mode = "both")
+  first <- repair_save(1L, 1L)
+  repair_save(2L, 2L)
+  before <- .st_catalog_from_folders("default")
+  note <- file.path(.st_version_dir("x.rds", first), "sidecar.json")
+  text <- readLines(note)
+  for (time in c("2020-01-01T12:00:01", "2020-01-01T12:00:60")) {
+    writeLines(sub("2020-01-01T12:00:00", time, text, fixed = TRUE), note)
+    result <- .st_catalog_from_folders("default")
+    expect_equal(result$catalog, before$catalog)
+    expect_identical(result$notes_differ$fields, "created_at")
+  }
+})
+
+test_that("a file copied by hand to another folder is not a second file", {
+  root <- local_repair_store()
+  repair_save(1L, 1L, "sub/x.rds")
+  parent <- st_save(5L, "a.rds", verbose = FALSE)
+  last <- st_save(2L, "sub/x.rds", verbose = FALSE,
+    parents = list(parent[c("path", "version_id")]))$version_id
+  before <- .st_catalog_read()
+  fs::dir_copy(file.path(root, "sub", "x.rds"), file.path(root, "x.rds"))
+  fs::file_delete(.st_catalog_path())
+  expect_warning(result <- st_rebuild_catalog(dry_run = FALSE), "left out")
+  expect_identical(result$left_out$file, c("x.rds", "x.rds"))
+  expect_match(result$left_out$reason, "copy of sub/x.rds")
+  after <- .st_catalog_read()
+  expect_setequal(after$versions$version_id, before$versions$version_id)
+  expect_equal(after$parents_index, before$parents_index)
+  expect_identical(st_latest("sub/x.rds"), last)
+  # A file that was moved by hand stays listed, and is named.
+  fs::dir_delete(file.path(root, "sub"))
+  fs::dir_delete(file.path(root, "x.rds"))
+  st_save(1L, "deep/y.rds", verbose = FALSE)
+  fs::file_move(file.path(root, "deep", "y.rds"), file.path(root, "y.rds"))
+  result <- .st_catalog_from_folders("default")
+  expect_true("y.rds" %in% basename(result$catalog$artifacts$path))
+  expect_identical(result$notes_differ$file, "y.rds")
+})
+
+test_that("versions with an identifier made from an address are confirmed", {
+  root <- local_repair_store("old")
+  # As older releases did: the identifier of the file is its address.
+  local_mocked_bindings(.st_artifact_id = function(path, ...) {
+    secretbase::siphash13(.st_norm_path(path))
+  })
+  first <- st_save(1L, "sub/x.rds", alias = "old", verbose = FALSE)$version_id
+  st_save(2L, "sub/x.rds", alias = "old", verbose = FALSE)
+  result <- .st_catalog_from_folders("old")
+  expect_identical(nrow(result$catalog$versions), 2L)
+  expect_identical(nrow(result$notes_differ), 0L)
+  note <- list.files(file.path(root, "sub/x.rds/versions", first),
+    "sidecar.json", full.names = TRUE)
+  text <- readLines(note)
+  time <- jsonlite::read_json(note)$created_at
+  writeLines(sub(time, sub("^20", "19", time), text, fixed = TRUE), note)
+  expect_identical(.st_catalog_from_folders("old")$notes_differ$fields,
+    "version_id")
 })
