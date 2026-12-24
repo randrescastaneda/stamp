@@ -454,8 +454,8 @@ st_versions <- function(path, alias = NULL) {
 # Return catalog row positions, newest first within each file. Older stamps
 # append rows without numbers. Only saves after the last such row are known
 # to be newer, so keep the time order through that row. Pruning it can make
-# earlier save numbers count again. A corrupt row, without a time, is never a
-# version to read or keep: it goes last and does not affect the other rows.
+# earlier save numbers count again. A corrupt row, without a time, is not a
+# version to read: it goes last and does not affect the other rows.
 .st_newest_first <- function(versions) {
   number <- versions[["save_number"]] %||% integer(nrow(versions))
   rows <- data.table(

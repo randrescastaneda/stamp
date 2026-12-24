@@ -34,6 +34,8 @@
 #' listed by [st_versions()], even when `n` is zero or that version falls
 #' outside the time window. The first `n` versions follow the same order.
 #' The `days` rule still uses `created_at`.
+#' A version without a time in the catalog is not listed, so pruning
+#' neither counts nor deletes it.
 #'
 #' Removing the last unnumbered row written by an older stamp can change
 #' the order of the remaining versions. Earlier save numbers can then
@@ -177,10 +179,13 @@ st_prune_versions <- function(
       }
     }
 
+    # Only what st_versions() lists is counted or deleted. The age of a
+    # corrupt row, without a time, is unknown, so its snapshot stays.
+    listed <- cat$versions[!.st_no_time(created_at)]
     # Determine save order from the catalog before joining paths.
     arts <- cat$artifacts[, .(artifact_id, path)]
     vers <- merge(
-      cat$versions[.st_newest_first(cat$versions)],
+      listed[.st_newest_first(listed)],
       arts,
       by = "artifact_id",
       all.x = TRUE,

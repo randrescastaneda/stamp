@@ -142,16 +142,23 @@ test_that("the order of one file does not depend on another file", {
   expect_identical(st_versions("other.rds")$version_id, other[1])
 })
 
-test_that("a row without a time is never the version that pruning keeps", {
+have_snapshots <- function(ids) {
+  folders <- vapply(ids, function(id) {
+    as.character(.st_version_dir("x.rds", id))
+  }, character(1))
+  all(dir.exists(folders))
+}
+
+test_that("pruning neither counts nor deletes a row without a time", {
   cases <- expand.grid(
-    numbers = c("all", "none", "not the corrupt row"), corrupt = c(1L, 3L),
+    numbers = c("all", "none", "not the corrupt row"), corrupt = c(1L, 4L),
     time = c(NA, ""), keep = 2:1, stringsAsFactors = FALSE
   )
   for (case in split(cases, seq_len(nrow(cases)))) {
     local_order_store()
     # The clock steps back only when every good row has a number.
-    day <- if (case$numbers == "none") 1:3 else 9:7
-    ids <- mapply(save_at, 1:3, day = day)
+    day <- if (case$numbers == "none") 1:4 else 9:6
+    ids <- mapply(save_at, 1:4, day = day)
     catalog <- .st_catalog_read()
     data.table::set(catalog$versions, case$corrupt, "created_at", case$time)
     if (case$numbers == "none") {
@@ -164,9 +171,30 @@ test_that("a row without a time is never the version that pruning keeps", {
     listed <- suppressWarnings(st_versions("x.rds")$version_id)
     expect_identical(listed, good)
 
-    # Straight to one version too, while the corrupt row is still there.
-    st_prune_versions(policy = case$keep, dry_run = FALSE)
-    expect_identical(st_versions("x.rds")$version_id, good[seq_len(case$keep)])
-    expect_identical(st_catalog_query()$version_id, good[1])
+    # Pruning works on that list. The corrupt row and its snapshot stay.
+    removed <- st_prune_versions(policy = case$keep, dry_run = FALSE)
+    expect_setequal(removed$version_id, good[-seq_len(case$keep)])
+    kept <- c(good[seq_len(case$keep)], ids[case$corrupt])
+    expect_setequal(.st_catalog_read()$versions$version_id, kept)
+    expect_true(have_snapshots(kept))
+    listed <- suppressWarnings(st_versions("x.rds")$version_id)
+    expect_identical(listed, good[seq_len(case$keep)])
+    pointer <- .st_catalog_read()$artifacts$latest_version_id
+    expect_identical(pointer, good[1])
+  }
+})
+
+test_that("pruning deletes nothing from a file whose rows all lack a time", {
+  local_order_store()
+  ids <- vapply(1:3, save_at, character(1))
+  other <- vapply(1:2, save_at, character(1), file = "other.rds")
+  catalog <- .st_catalog_read()
+  data.table::set(catalog$versions, 1:3, "created_at", NA_character_)
+  .st_catalog_write(catalog)
+  for (policy in list(1, list(days = 1))) {
+    st_prune_versions(policy = policy, dry_run = FALSE)
+    left <- .st_catalog_read()$versions$version_id
+    expect_identical(left, c(ids, other[2]))
+    expect_true(have_snapshots(ids))
   }
 })

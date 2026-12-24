@@ -51,6 +51,8 @@ UNIONed (kept if \strong{any} condition keeps it):
 listed by \code{\link[=st_versions]{st_versions()}}, even when \code{n} is zero or that version falls
 outside the time window. The first \code{n} versions follow the same order.
 The \code{days} rule still uses \code{created_at}.
+A version without a time in the catalog is not listed, so pruning
+neither counts nor deletes it.
 
 Removing the last unnumbered row written by an older stamp can change
 the order of the remaining versions. Earlier save numbers can then
