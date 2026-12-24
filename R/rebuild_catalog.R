@@ -38,14 +38,20 @@
 #' repair until it is registered with its own root. One case cannot be
 #' recognized: a store that is not registered, lost its catalog and the lock
 #' file of its catalog, and has a state folder that is not called `.stamp`.
-#' Its files would enter this catalog, so register it first. Folders reached
-#' through a symbolic link are not read and not reported.
+#' That includes a copy made without its hidden folders. Its files would enter
+#' this catalog, so register it first. Folders reached through a symbolic link
+#' are not read and not reported.
 #'
 #' With `st_opts(meta_format = "both")` each version has two copies of its note.
 #' The repair compares them. It takes a field that one copy lost from the
 #' other. When both have a value and they differ, it uses the JSON copy, as
 #' [st_read_sidecar()] does for ordinary notes. With only one copy, a changed
-#' value that still makes sense cannot be noticed.
+#' value that still makes sense cannot be noticed. The repair does not change
+#' the notes: [st_read_sidecar()] can still refuse a damaged one.
+#'
+#' The repair knows only what is in the store. When the whole folder of a file,
+#' of an older version or of an execution record is gone, nothing says that it
+#' existed, and the result does not name it.
 #'
 #' Older positions depend on the clock. After a clock change, a request for
 #' the previous version may return a different save. Older releases of stamp
@@ -66,6 +72,8 @@
 #'   * `left_out` gives the file, version ID and reason for each omission. For
 #'     another store inside this one it gives the folder and no version ID.
 #'     Files saved inside the state folder are left out as `unexpected place`.
+#'     A file whose versions are all gone has no version ID and the reason
+#'     `no saved versions`. [st_load()] can still read its current data.
 #'   * `uncertain` gives the file and reason when the newest save is uncertain.
 #'   * `parents_differ` gives the file and version ID when `parents.json`
 #'     disagrees with the note or one of them is damaged. The repair uses
@@ -292,8 +300,23 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
   states <- registered(c(cfg$stamp_path, aliases$stamp_path))
   others <- registered(aliases$root)
   others <- others[vapply(others, drop, logical(1))]
-  # Every folder here that holds a version must end in the catalog or in
-  # `left_out`, whatever the rules below make of the folders around it.
+  # Every version and every saved file here must end in the catalog or in
+  # `left_out`, whatever the rules below make of the folders around it. The
+  # records count too, wherever they are: they hold the store ID.
+  notes_of <- function(folder) {
+    file.path(folder, "stmeta", paste0(basename(folder), ".stmeta"))
+  }
+  is_saved <- function(folder) {
+    base <- .st_fold_path(notes_of(folder))
+    every <- .st_fold_path(paths)
+    paste0(base, ".json") %in% every | paste0(base, ".qs2") %in% every
+  }
+  saved_files <- unique(dirname(paths[.st_fold_path(basename(paths)) ==
+    "stmeta"]))
+  saved_files <- saved_files[saved_files %in% paths & is_saved(saved_files)]
+  markers <- paths[grepl("/executions/[^/]+/COMMITTED$",
+    substring(paths, nchar(prefix)), ignore.case = TRUE)]
+  markers <- markers[!dir.exists(markers)]
   held <- dirname(paths[grepl("/versions/[^/]+/artifact$",
     substring(paths, nchar(prefix)), ignore.case = TRUE)])
   for (state in states) drop(state)
@@ -312,10 +335,11 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
     (called == .st_fold_path(basename(cfg$state_dir)) & has("temp") &
       has("logs"))
   # The catalog and its lock mark a state folder, whatever its name. A saved
-  # file called catalog.qs2 is not one: it lies in a folder with that name.
+  # file called catalog or catalog.qs2 has a folder with files of that name.
   marks <- called %in% c("catalog.qs2", "catalog.lock", "catalog.lock.lock") &
     !paths %in% dirname(paths) &
     called != .st_fold_path(basename(dirname(paths))) &
+    !dirname(paths) %in% saved_files &
     !.st_fold_path(dirname(paths)) %in%
       .st_fold_path(expand(aliases$stamp_path))
   unknown <- unique(c(paths[unknown], dirname(paths[marks])))
@@ -334,9 +358,6 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
   found <- function(path) paths[match(.st_fold_path(path), known)]
   catalog <- .st_catalog_empty()
   relative <- substring(paths, nchar(prefix) + 1L)
-  markers <- paths[grepl("/executions/[^/]+/COMMITTED$", relative,
-    ignore.case = TRUE)]
-  markers <- markers[!dir.exists(markers)]
   catalog$store_id <- .st_recover_store_id(markers)
   dirs <- paths[grepl("/versions/[^/]+$", relative, ignore.case = TRUE)]
   # A stray file is not a version folder, but one that lost its files is.
@@ -344,10 +365,12 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
   full[!full] <- dir.exists(dirs[!full])
   dirs <- dirs[full & is.na(found(file.path(dirs, "stmeta")))]
   missed <- setdiff(held, dirs)
+  bare <- setdiff(saved_files, dirname(dirname(c(dirs, missed))))
   others <- rbind(others, data.table(
-    file = substring(dirname(dirname(missed)), nchar(prefix) + 1L),
-    version_id = basename(missed),
-    reason = rep("unexpected place", length(missed))
+    file = substring(c(dirname(dirname(missed)), bare), nchar(prefix) + 1L),
+    version_id = c(basename(missed), rep(NA_character_, length(bare))),
+    reason = rep(c("unexpected place", "no saved versions"),
+      c(length(missed), length(bare)))
   ))
   storage <- dirname(dirname(dirs))
   files <- unique(storage)
@@ -391,7 +414,7 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
     }
     note
   }
-  live <- notes(file.path(files, "stmeta", paste0(basename(files), ".stmeta")))
+  live <- notes(notes_of(files))
   saved <- notes(file.path(dirs, "sidecar"))
   data <- !is.na(found(file.path(dirs, "artifact")))
   parents <- found(file.path(dirs, "parents.json"))

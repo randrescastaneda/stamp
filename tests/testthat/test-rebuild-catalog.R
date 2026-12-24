@@ -754,3 +754,38 @@ test_that("two copies are compared on place and required formats too", {
   expect_identical(result$notes_differ$fields, "path")
   expect_equal(result$catalog, before$catalog)
 })
+
+test_that("a file that lost all its versions is named", {
+  root <- local_repair_store()
+  st_save(1L, "x.rds", verbose = FALSE)
+  st_save(2L, "sub/y.rds", verbose = FALSE)
+  fs::dir_delete(file.path(root, "sub", "y.rds", "versions"))
+  result <- .st_catalog_from_folders("default")
+  expect_identical(basename(result$catalog$artifacts$path), "x.rds")
+  expect_identical(result$left_out$file, "sub/y.rds")
+  expect_identical(result$left_out$reason, "no saved versions")
+  # Also when it is the only file.
+  fs::dir_delete(file.path(root, "x.rds", "versions"))
+  expect_setequal(.st_catalog_from_folders("default")$left_out$file,
+    c("x.rds", "sub/y.rds"))
+})
+
+test_that("a record inside the state folder keeps the store ID", {
+  root <- withr::local_tempdir()
+  st_init(root, alias = "inside", state_dir = "meta", verbose = FALSE)
+  repair_failure(root, "meta/out.rds", "inside")
+  id <- .st_catalog_read("inside")$store_id
+  before <- st_execution_info("meta/out.rds", alias = "inside")
+  fs::file_delete(.st_catalog_path("inside"))
+  expect_identical(st_rebuild_catalog("inside", FALSE)$store_id, id)
+  expect_identical(st_execution_info("meta/out.rds", alias = "inside"), before)
+})
+
+test_that("a saved file called catalog is an ordinary one", {
+  root <- local_repair_store()
+  st_save(1L, "catalog", format = "rds", verbose = FALSE)
+  st_save(1L, "sub/catalog", format = "rds", verbose = FALSE)
+  fs::file_create(file.path(root, "sub", "catalog", "catalog.lock"))
+  expect_identical(nrow(.st_catalog_from_folders("default")$catalog$versions),
+    2L)
+})

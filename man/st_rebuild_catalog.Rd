@@ -22,6 +22,8 @@ are relative to the store.
 \item \code{left_out} gives the file, version ID and reason for each omission. For
 another store inside this one it gives the folder and no version ID.
 Files saved inside the state folder are left out as \verb{unexpected place}.
+A file whose versions are all gone has no version ID and the reason
+\verb{no saved versions}. \code{\link[=st_load]{st_load()}} can still read its current data.
 \item \code{uncertain} gives the file and reason when the newest save is uncertain.
 \item \code{parents_differ} gives the file and version ID when \code{parents.json}
 disagrees with the note or one of them is damaged. The repair uses
@@ -66,14 +68,20 @@ holds versions. When it is not, its catalog or its state folder stops the
 repair until it is registered with its own root. One case cannot be
 recognized: a store that is not registered, lost its catalog and the lock
 file of its catalog, and has a state folder that is not called \code{.stamp}.
-Its files would enter this catalog, so register it first. Folders reached
-through a symbolic link are not read and not reported.
+That includes a copy made without its hidden folders. Its files would enter
+this catalog, so register it first. Folders reached through a symbolic link
+are not read and not reported.
 
 With \code{st_opts(meta_format = "both")} each version has two copies of its note.
 The repair compares them. It takes a field that one copy lost from the
 other. When both have a value and they differ, it uses the JSON copy, as
 \code{\link[=st_read_sidecar]{st_read_sidecar()}} does for ordinary notes. With only one copy, a changed
-value that still makes sense cannot be noticed.
+value that still makes sense cannot be noticed. The repair does not change
+the notes: \code{\link[=st_read_sidecar]{st_read_sidecar()}} can still refuse a damaged one.
+
+The repair knows only what is in the store. When the whole folder of a file,
+of an older version or of an execution record is gone, nothing says that it
+existed, and the result does not name it.
 
 Older positions depend on the clock. After a clock change, a request for
 the previous version may return a different save. Older releases of stamp
