@@ -1229,3 +1229,21 @@ test_that("every way to write an address names the same parent or a doubt", {
     })
   }
 })
+
+test_that("a store in the place of another one does not take its files", {
+  base <- withr::local_tempdir()
+  local_stamp_state()
+  local_st_opts(meta_format = "json", versioning = "content",
+    retain_versions = Inf)
+  current <- file.path(base, "current")
+  st_init(current, alias = "current", verbose = FALSE)
+  st_init(file.path(base, "staging"), alias = "staging", verbose = FALSE)
+  parent <- st_save(1L, "a.rds", alias = "current", verbose = FALSE)
+  st_save(2L, "a.rds", alias = "staging", verbose = FALSE)
+  child <- st_save(3L, "c.rds", alias = "staging", verbose = FALSE,
+    parents = list(parent[c("path", "version_id")]))
+  fs::file_move(current, file.path(base, "archive"))
+  fs::file_move(file.path(base, "staging"), current)
+  result <- .st_catalog_from_folders("current")
+  expect_identical(result$parents_differ$version_id, child$version_id)
+})

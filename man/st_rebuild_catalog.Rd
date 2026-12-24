@@ -122,9 +122,9 @@ restores the original damaged file. A missing catalog has no backup.
 \section{Parents}{
 
 A note records its parents by address and version ID. The address places a
-parent when it is below the address of the store that the same note records,
-or below the present one. A version ID belongs to one file, so when the store
-still has that version, it confirms the file or corrects it.
+parent when it is below the address of the store that the same note records.
+A version ID belongs to one file, so when the store still has that version, it
+confirms the file or corrects it.
 
 \code{parents_differ} names a version when that evidence is missing or disagrees:
 \itemize{
@@ -135,19 +135,26 @@ root of the store.
 \item The address starts with \code{~} and that of the store in a note does not, or
 the reverse, and the version is gone or the store has moved. \code{~} may have
 been the home folder of another person or computer.
-\item The address of the store in the note is not confirmed by another note, or
-the current note of the same save has another, and no parent is below it.
-The version ID counts, then an address that other notes record. When both
-fail, the parent stays outside the store.
+\item The current note of the same save records another address of the store, and
+the version of the parent is gone.
+\item No other note confirms the address of the store in the note, and no parent
+is below it. The version ID counts, then an address that other notes
+record. When both fail, the parent stays outside the store.
+\item The parent is below the present address of the store, but the note records
+another, and that version is gone. Another store may have been here then.
 \item The parent is outside the store, but its version is here, or other notes
 record its address as that of this store. This also happens in a copy of
 the store that the parent is in. The parent stays outside.
 }
 
-Any other parent outside the store is not named. The repair writes only the
-catalog. \code{\link[=st_is_stale]{st_is_stale()}} and plans without requests read \code{parents.json}
-itself: they do not see the parents of a version that lost it, and in a store
-that moved they still use the old addresses, with or without a repair.
+Any other parent outside the store is not named. When a note is damaged so that
+it records the present address of the store, only the current note of the same
+save, another note or the version of the parent can show it.
+
+The repair writes only the catalog. \code{\link[=st_is_stale]{st_is_stale()}} and plans with
+\code{mode = "strict"} read \code{parents.json} itself, so they do not see the parents of
+a version that lost it. In a store that moved, they and other plans without
+requests still use the old addresses, with or without a repair.
 }
 
 \examples{

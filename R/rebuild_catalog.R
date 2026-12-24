@@ -87,9 +87,9 @@
 #'
 #' @section Parents:
 #' A note records its parents by address and version ID. The address places a
-#' parent when it is below the address of the store that the same note records,
-#' or below the present one. A version ID belongs to one file, so when the store
-#' still has that version, it confirms the file or corrects it.
+#' parent when it is below the address of the store that the same note records.
+#' A version ID belongs to one file, so when the store still has that version, it
+#' confirms the file or corrects it.
 #'
 #' `parents_differ` names a version when that evidence is missing or disagrees:
 #' * The address and the version ID point to different files. The version ID
@@ -99,18 +99,25 @@
 #' * The address starts with `~` and that of the store in a note does not, or
 #'   the reverse, and the version is gone or the store has moved. `~` may have
 #'   been the home folder of another person or computer.
-#' * The address of the store in the note is not confirmed by another note, or
-#'   the current note of the same save has another, and no parent is below it.
-#'   The version ID counts, then an address that other notes record. When both
-#'   fail, the parent stays outside the store.
+#' * The current note of the same save records another address of the store, and
+#'   the version of the parent is gone.
+#' * No other note confirms the address of the store in the note, and no parent
+#'   is below it. The version ID counts, then an address that other notes
+#'   record. When both fail, the parent stays outside the store.
+#' * The parent is below the present address of the store, but the note records
+#'   another, and that version is gone. Another store may have been here then.
 #' * The parent is outside the store, but its version is here, or other notes
 #'   record its address as that of this store. This also happens in a copy of
 #'   the store that the parent is in. The parent stays outside.
 #'
-#' Any other parent outside the store is not named. The repair writes only the
-#' catalog. [st_is_stale()] and plans without requests read `parents.json`
-#' itself: they do not see the parents of a version that lost it, and in a store
-#' that moved they still use the old addresses, with or without a repair.
+#' Any other parent outside the store is not named. When a note is damaged so that
+#' it records the present address of the store, only the current note of the same
+#' save, another note or the version of the parent can show it.
+#'
+#' The repair writes only the catalog. [st_is_stale()] and plans with
+#' `mode = "strict"` read `parents.json` itself, so they do not see the parents of
+#' a version that lost it. In a store that moved, they and other plans without
+#' requests still use the old addresses, with or without a repair.
 #'
 #' @return Invisibly, a list with `written` (whether the catalog was written),
 #'   counts of `files`, `versions` and `parents` (parent links), `store_id`
@@ -658,10 +665,11 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
 
 # Which file each parent of a version is, and whether evidence confirms it.
 # `path` is the address of each parent and `known` the file in this store that
-# has that version, or NA. `own` is the root in the note of the child, `trusted`
-# whether another note records it too, and `recorded` are the roots in all notes.
-.st_place_parents <- function(path, known, own, trusted, roots, recorded,
-                              identify) {
+# has that version, or NA. `own` is the root in the note of the child. It is
+# `disputed` when the current note of the same save has another, and `trusted`
+# when any other note has it too. `recorded` are the roots in all notes.
+.st_place_parents <- function(path, known, own, disputed, trusted, roots,
+                              recorded, identify) {
   # A save keeps the address as the caller typed it.
   typed <- as.character(fs::path_norm(chartr("\\", "/", path)))
   relative <- !fs::is_absolute_path(typed)
@@ -681,16 +689,20 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
   tilde <- startsWith(typed, "~") & !startsWith(own, "~")
   home <- tilde |
     (any(startsWith(c(own, recorded), "~")) & !startsWith(typed, "~"))
+  # Another store can have been at the present address when the save was made,
+  # so that address proves nothing when the note records another.
   now <- is.na(place)
   place[now] <- below(expand(typed), roots)[now]
+  moved <- now & !own %in% roots
   # With a root that is right, any other parent is outside the store. That is
   # certain when nothing else says that the parent is here. In a copy of the
   # store of that parent something does, so keep the link and name it.
-  outside <- !relative & is.na(place) & trusted & !home
+  outside <- !relative & is.na(place) & trusted & !disputed & !home
   elsewhere <- below(expand(typed), c(recorded, paste0(
     .st_fold_path(expand(recorded)), "/")))
   here <- !is.na(known) | !is.na(elsewhere)
-  sure <- !relative & ((!is.na(place) & !tilde) | (outside & !here))
+  sure <- !relative &
+    ((!is.na(place) & !tilde & !moved & !disputed) | (outside & !here))
   guess <- !relative & is.na(place) & !outside
   place[guess] <- elsewhere[guess]
   # The catalog counts a relative address from the working folder of the save,
@@ -738,11 +750,12 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
     for (i in which(lengths(links) > 0L)) {
       link <- links[[i]]
       own <- versions$root[i]
-      trusted <- seen[[own]] > 1L &&
-        !(versions$matches[i] && !identical(versions$live_root[i], own))
+      disputed <- versions$matches[i] && !is.na(versions$live_root[i]) &&
+        versions$live_root[i] != own
       parent <- .st_place_parents(link$path,
         known = here$file[match(link$parent_version_id, here$version_id)],
-        own = own, trusted = trusted, roots, recorded, identify)
+        own = own, disputed = disputed, trusted = seen[[own]] > 1L, roots,
+        recorded, identify)
       links[[i]]$parent_artifact_id <- parent$id
       if (!all(parent$sure)) set(versions, i, "different", TRUE)
     }
