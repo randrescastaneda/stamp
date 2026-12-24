@@ -124,17 +124,26 @@ restores the original damaged file. A missing catalog has no backup.
 A note records its parents by address and version ID. The address places a
 parent when it is below the address of the store that the same note records,
 or below the present one. A version ID belongs to one file, so when the store
-still has that version, it confirms the file or corrects it. Older releases
-could save a relative address, which also needs the version.
+still has that version, it confirms the file or corrects it.
 
-Everything else is a guess, and \code{parents_differ} names the version: the
-address and the version disagree, a relative address whose version is gone,
-or a note whose address of the store no other note has and that holds none of
-its parents. The guess is an address that another note records, then the root
-of the store for a relative address, else a file outside this store. Check
-those versions with \code{\link[=st_children]{st_children()}} before you rely on their parents. A
-parent outside the store is not named when another note confirms the address
-of the store.
+\code{parents_differ} names a version when that evidence is missing or disagrees:
+\itemize{
+\item The address and the version ID point to different files. The version ID
+counts.
+\item The address is relative and that version is gone. Older releases could save
+such an address. It then counts from the root of the store.
+\item The address of the store in the note is not confirmed by another note, or
+the current note of the same save has another, and no parent is below it.
+The version ID counts, then an address that other notes record. When both
+fail, the parent stays outside the store.
+\item The parent is outside the store, but its version is here, or other notes
+record its address as that of this store. This also happens in a copy of
+the store that the parent is in. The parent stays outside.
+}
+
+Any other parent outside the store is not named. The repair writes only the
+catalog. In a store that moved, \code{\link[=st_is_stale]{st_is_stale()}} and plans without requests
+still read the old addresses in the notes, with or without a repair.
 }
 
 \examples{

@@ -89,17 +89,24 @@
 #' A note records its parents by address and version ID. The address places a
 #' parent when it is below the address of the store that the same note records,
 #' or below the present one. A version ID belongs to one file, so when the store
-#' still has that version, it confirms the file or corrects it. Older releases
-#' could save a relative address, which also needs the version.
+#' still has that version, it confirms the file or corrects it.
 #'
-#' Everything else is a guess, and `parents_differ` names the version: the
-#' address and the version disagree, a relative address whose version is gone,
-#' or a note whose address of the store no other note has and that holds none of
-#' its parents. The guess is an address that another note records, then the root
-#' of the store for a relative address, else a file outside this store. Check
-#' those versions with [st_children()] before you rely on their parents. A
-#' parent outside the store is not named when another note confirms the address
-#' of the store.
+#' `parents_differ` names a version when that evidence is missing or disagrees:
+#' * The address and the version ID point to different files. The version ID
+#'   counts.
+#' * The address is relative and that version is gone. Older releases could save
+#'   such an address. It then counts from the root of the store.
+#' * The address of the store in the note is not confirmed by another note, or
+#'   the current note of the same save has another, and no parent is below it.
+#'   The version ID counts, then an address that other notes record. When both
+#'   fail, the parent stays outside the store.
+#' * The parent is outside the store, but its version is here, or other notes
+#'   record its address as that of this store. This also happens in a copy of
+#'   the store that the parent is in. The parent stays outside.
+#'
+#' Any other parent outside the store is not named. The repair writes only the
+#' catalog. In a store that moved, [st_is_stale()] and plans without requests
+#' still read the old addresses in the notes, with or without a repair.
 #'
 #' @return Invisibly, a list with `written` (whether the catalog was written),
 #'   counts of `files`, `versions` and `parents` (parent links), `store_id`
@@ -658,18 +665,20 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
   }
   # A damaged root holds no parent, so one that does is right.
   place <- below(c(own, .st_fold_path(prefix)))
-  # With a root that is right, any other parent is outside the store.
+  # With a root that is right, any other parent is outside the store. That is
+  # certain when nothing else says that the parent is here. In a copy of the
+  # store of that parent something does, so keep the link and name it.
   outside <- !relative & is.na(place) & trusted
-  sure <- !relative & (outside | !is.na(place))
-  guess <- !relative & !sure
+  here <- !is.na(known) | !is.na(below(recorded))
+  sure <- !relative & (!is.na(place) | (outside & !here))
+  guess <- !relative & is.na(place) & !outside
   place[guess] <- below(recorded)[guess]
   # Older saves counted a relative address from the working folder, which nobody
   # wrote down, and other readers from the root of the store.
   place[relative] <- sub("^([.][.]/)+", "", address[relative])
 
   # The ID of a version belongs to one file, so it confirms the place or
-  # corrects it. A copy of another store can hold the versions of a parent that
-  # is outside.
+  # corrects it.
   fixed <- !is.na(known) & !outside
   ends <- function(x, y) {
     endsWith(.st_fold_path(paste0("/", x)), .st_fold_path(paste0("/", y)))
@@ -699,7 +708,8 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
     set(versions, copied$row, "reason", paste("copy of", copied$original))
     links[copied$row] <- list(NULL)
 
-    # Two notes that record one address of the store confirm it.
+    # Two notes that record one address of the store confirm it, unless the
+    # current note is of the same save and records another.
     here <- first[file == original]
     recorded <- c(.st_fold_path(prefix), here$root, here[!duplicated(file), live_root])
     seen <- table(recorded[!is.na(recorded)])
@@ -707,9 +717,11 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
     for (i in which(lengths(links) > 0L)) {
       link <- links[[i]]
       own <- versions$root[i]
+      trusted <- seen[[own]] > 1L &&
+        !(versions$matches[i] && !identical(versions$live_root[i], own))
       parent <- .st_place_parents(link$path,
         known = here$file[match(link$parent_version_id, here$version_id)],
-        own = own, trusted = seen[[own]] > 1L, prefix, recorded, identify)
+        own = own, trusted = trusted, prefix, recorded, identify)
       links[[i]]$parent_artifact_id <- parent$id
       if (!all(parent$sure)) set(versions, i, "different", TRUE)
     }

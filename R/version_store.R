@@ -1348,11 +1348,13 @@ st_lineage <- function(path, depth = 1L, alias = NULL) {
     path[known] <- .st_normalize_path(fs::path_expand(path[known]))
     path
   }
-  if (is.data.frame(parents) || !is.null(names(parents))) {
-    if ("path" %in% names(parents)) parents[["path"]] <- full(parents[["path"]])
+  if (!is.list(parents)) return(parents)
+  # A table or one record holds the addresses itself. The records in a list can
+  # have names too.
+  if (is.data.frame(parents) || is.character(parents[["path"]])) {
+    parents[["path"]] <- full(parents[["path"]])
     return(parents)
   }
-  if (!is.list(parents)) return(parents)
   lapply(parents, function(parent) {
     if (is.list(parent) && "path" %in% names(parent)) {
       parent[["path"]] <- full(parent[["path"]])

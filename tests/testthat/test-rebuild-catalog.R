@@ -1035,7 +1035,8 @@ test_that("an address that no other note records does not place a parent", {
   copy <- withr::local_tempdir()
   fs::dir_copy(root, copy, overwrite = TRUE)
   st_init(copy, alias = "second", verbose = FALSE)
-  # A parent in the first store stays there, although a copy of it is here.
+  # A parent in the first store stays there. It is named, for its version is
+  # here too: a damaged address could give the same.
   now <- save(4L, "b.rds", "first")
   fs::dir_copy(file.path(root, "b.rds"), file.path(copy, "b.rds"))
   save(5L, "e.rds", "second", parents = list(now))
@@ -1043,7 +1044,7 @@ test_that("an address that no other note records does not place a parent", {
   before <- .st_catalog_from_folders("second")
   expect_equal(before$catalog$parents_index[order(child_artifact_id)],
     links[order(child_artifact_id)], ignore_attr = TRUE)
-  expect_identical(nrow(before$parents_differ), 0L)
+  expect_identical(before$parents_differ$file, "e.rds")
   # The version of the parent was pruned, so only the address can place it.
   note <- list.files(file.path(copy, "c.rds/versions"), "sidecar.json",
     recursive = TRUE, full.names = TRUE)
@@ -1054,7 +1055,7 @@ test_that("an address that no other note records does not place a parent", {
   writeLines(text, note)
   result <- .st_catalog_from_folders("second")
   expect_equal(result$catalog$parents_index, before$catalog$parents_index)
-  expect_identical(result$parents_differ$file, "c.rds")
+  expect_setequal(result$parents_differ$file, c("c.rds", "e.rds"))
 })
 
 # A store at another address, with a child of a version that was pruned.
@@ -1091,11 +1092,11 @@ retype_parents <- function(store, path) {
   jsonlite::write_json(meta, store$note, auto_unbox = TRUE, digits = NA)
 }
 
-damage_address <- function(note) {
+damage_address <- function(note, to = NULL) {
   text <- readLines(note)
   path <- jsonlite::read_json(note)$path
   at <- grep('"path"', text)[1L]
-  text[at] <- sub(path, sub("^/.", "/~", path), text[at], fixed = TRUE)
+  text[at] <- sub(path, to %||% sub("^/.", "/~", path), text[at], fixed = TRUE)
   writeLines(text, note)
 }
 
@@ -1109,7 +1110,8 @@ test_that("a save writes the full address of a parent", {
     file.path(root, "/sub/../sub/a.rds"))
   for (path in typed) {
     parent <- list(path = path, version_id = id)
-    for (parents in list(list(parent), parent, as.data.frame(parent))) {
+    for (parents in list(list(parent), list(input = parent), parent,
+                         as.data.frame(parent))) {
       child <- st_save(rnorm(1L), "c.rds", verbose = FALSE, parents = parents)
       folder <- .st_version_dir("c.rds", child$version_id)
       written <- .st_version_read_parents(folder)[[1L]]
@@ -1117,7 +1119,7 @@ test_that("a save writes the full address of a parent", {
       expect_identical(written$version_id, id)
     }
   }
-  expect_identical(nrow(st_children("sub/a.rds")), 12L)
+  expect_identical(nrow(st_children("sub/a.rds")), 16L)
   expect_identical(nrow(st_children("a.rds")), 0L)
   before <- .st_catalog_read()$parents_index
   result <- .st_catalog_from_folders("default")
@@ -1180,5 +1182,22 @@ test_that("a parent whose address and version disagree is named", {
   result <- .st_catalog_from_folders("both")
   expect_identical(result$catalog$parents_index$parent_artifact_id,
     .st_artifact_id(file.path(store$root, "b.rds"), "both"))
+  expect_identical(result$parents_differ$version_id, store$version)
+})
+
+test_that("a note that names the present address by accident is seen", {
+  store <- repair_moved_store("swap")
+  before <- .st_catalog_from_folders("swap")
+  # The damage gives an address that other notes confirm.
+  damage_address(store$note, file.path(store$root, "c.rds"))
+  result <- .st_catalog_from_folders("swap")
+  expect_equal(result$catalog$parents_index, before$catalog$parents_index)
+  expect_identical(result$parents_differ$version_id, store$version)
+  # With the version of the parent here, and no current note to compare.
+  id <- st_save(9L, "a.rds", alias = "swap", verbose = FALSE)$version_id
+  store$parent$version_id <- id
+  retype_parents(store, file.path(store$old, "a.rds"))
+  fs::file_delete(store$live)
+  result <- .st_catalog_from_folders("swap")
   expect_identical(result$parents_differ$version_id, store$version)
 })
