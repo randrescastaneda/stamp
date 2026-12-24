@@ -31,7 +31,8 @@ disagrees with the note or one of them is damaged. The repair uses
 uses what can be read of \code{parents.json}, or of the note when nothing can.
 A parent that only the other list still has is then lost.
 \item \code{notes_differ} gives the file, the version ID and the names of the
-fields that differ between the two copies of a note.
+fields that differ between the two copies of a note, or that a note
+lost.
 }
 }
 \description{
@@ -75,13 +76,17 @@ are not read and not reported.
 With \code{st_opts(meta_format = "both")} each version has two copies of its note.
 The repair compares them. It takes a field that one copy lost from the
 other. When both have a value and they differ, it uses the JSON copy, as
-\code{\link[=st_read_sidecar]{st_read_sidecar()}} does for ordinary notes. With only one copy, a changed
+\code{\link[=st_read_sidecar]{st_read_sidecar()}} does for ordinary notes. With only one copy, a lost
+field is empty in the catalog and \code{notes_differ} names it, but a changed
 value that still makes sense cannot be noticed. The repair does not change
 the notes: \code{\link[=st_read_sidecar]{st_read_sidecar()}} can still refuse a damaged one.
 
 The repair knows only what is in the store. When the whole folder of a file,
-of an older version or of an execution record is gone, nothing says that it
-existed, and the result does not name it.
+of an older version or of an older execution record is gone, the result does
+not name it, even if another file still names it as a parent: pruning leaves
+the same trace. When one of two copies of a note is gone, the catalog says
+that only the other is left. When the newest record of a file is gone, the repair stops,
+because that record may hold the store ID.
 
 Older positions depend on the clock. After a clock change, a request for
 the previous version may return a different save. Older releases of stamp

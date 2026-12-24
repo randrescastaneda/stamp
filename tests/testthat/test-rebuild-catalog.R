@@ -789,3 +789,68 @@ test_that("a saved file called catalog is an ordinary one", {
   expect_identical(nrow(.st_catalog_from_folders("default")$catalog$versions),
     2L)
 })
+
+test_that("a pointer to a lost record stops the repair", {
+  root <- local_repair_store()
+  repair_failure(root)
+  id <- .st_catalog_read()$store_id
+  fs::file_delete(.st_catalog_path())
+  records <- file.path(root, "out.rds", "executions")
+  kept <- withr::local_tempdir()
+  fs::dir_copy(records, file.path(kept, "all"))
+  put_back <- function() {
+    if (dir.exists(records)) fs::dir_delete(records)
+    fs::dir_copy(file.path(kept, "all"), records)
+  }
+  pointer <- file.path(root, "out.rds", "current-execution.json")
+  text <- readLines(pointer, warn = FALSE)
+  losses <- list(
+    mark = function() fs::file_delete(fs::dir_ls(records, recurse = TRUE,
+      regexp = "/COMMITTED$")),
+    all = function() fs::dir_delete(records)
+  )
+  for (loss in losses) {
+    for (content in c(text, "{")) {
+      writeLines(content, pointer)
+      loss()
+      expect_error(st_rebuild_catalog(dry_run = FALSE), "current-execution")
+      put_back()
+    }
+  }
+  # A damaged pointer next to its records does not hide the store ID.
+  writeLines("{", pointer)
+  expect_identical(.st_catalog_from_folders("default")$catalog$store_id, id)
+  # Without the pointer nothing names the lost record: the way out.
+  losses$all()
+  fs::file_delete(pointer)
+  # A saved file with the name of the pointer is an ordinary one.
+  st_save(1L, "current-execution.json", format = "rds", verbose = FALSE)
+  expect_null(.st_catalog_from_folders("default")$catalog$store_id)
+})
+
+test_that("a field that the only note lost is named", {
+  local_repair_store()
+  first <- repair_save(1L, 1L)
+  repair_save(2L, 2L)
+  expect_identical(nrow(.st_catalog_from_folders("default")$notes_differ), 0L)
+  note <- file.path(.st_version_dir("x.rds", first), "sidecar.json")
+  text <- readLines(note)
+  for (field in c("format", "size_bytes", "content_hash", "code_hash",
+                  "parents")) {
+    writeLines(sub(paste0('"', field, '"'), '"other"', text, fixed = TRUE), note)
+    result <- .st_catalog_from_folders("default")
+    expect_identical(result$notes_differ$version_id, first)
+    expect_identical(result$notes_differ$fields, field)
+  }
+  fs::file_delete(.st_catalog_path())
+  expect_warning(st_rebuild_catalog(dry_run = FALSE), "notes")
+})
+
+test_that("a file called catalog without its current note is ordinary", {
+  local_repair_store()
+  st_save(1L, "catalog", format = "rds", verbose = FALSE)
+  fs::file_delete(.st_sidecar_path("catalog"))
+  result <- .st_catalog_from_folders("default")
+  expect_identical(nrow(result$catalog$versions), 1L)
+  expect_identical(result$uncertain$file, "catalog")
+})

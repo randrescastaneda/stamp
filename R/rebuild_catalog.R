@@ -45,13 +45,17 @@
 #' With `st_opts(meta_format = "both")` each version has two copies of its note.
 #' The repair compares them. It takes a field that one copy lost from the
 #' other. When both have a value and they differ, it uses the JSON copy, as
-#' [st_read_sidecar()] does for ordinary notes. With only one copy, a changed
+#' [st_read_sidecar()] does for ordinary notes. With only one copy, a lost
+#' field is empty in the catalog and `notes_differ` names it, but a changed
 #' value that still makes sense cannot be noticed. The repair does not change
 #' the notes: [st_read_sidecar()] can still refuse a damaged one.
 #'
 #' The repair knows only what is in the store. When the whole folder of a file,
-#' of an older version or of an execution record is gone, nothing says that it
-#' existed, and the result does not name it.
+#' of an older version or of an older execution record is gone, the result does
+#' not name it, even if another file still names it as a parent: pruning leaves
+#' the same trace. When one of two copies of a note is gone, the catalog says
+#' that only the other is left. When the newest record of a file is gone, the repair stops,
+#' because that record may hold the store ID.
 #'
 #' Older positions depend on the clock. After a clock change, a request for
 #' the previous version may return a different save. Older releases of stamp
@@ -81,7 +85,8 @@
 #'     uses what can be read of `parents.json`, or of the note when nothing can.
 #'     A parent that only the other list still has is then lost.
 #'   * `notes_differ` gives the file, the version ID and the names of the
-#'     fields that differ between the two copies of a note.
+#'     fields that differ between the two copies of a note, or that a note
+#'     lost.
 #' @examples
 #' \dontrun{
 #' preview <- st_rebuild_catalog()
@@ -157,7 +162,7 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
     cli::cli_warn("Parent lists differ. See {.field parents_differ}.")
   }
   if (nrow(result$notes_differ)) {
-    cli::cli_warn("Two copies of some notes differ. See {.field notes_differ}.")
+    cli::cli_warn("Some notes lost a field or have copies that differ. See {.field notes_differ}.")
   }
   invisible(list(written = !dry_run, files = files, versions = versions,
     parents = parents, store_id = catalog$store_id, left_out = result$left_out,
@@ -193,6 +198,28 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
   id
 }
 
+# Each file with records names its newest one. A name without its record means
+# that a committed record was lost, and with it perhaps the store ID.
+.st_check_current_records <- function(paths, markers) {
+  pointers <- paths[.st_fold_path(basename(paths)) == "current-execution.json" &
+    .st_fold_path(basename(dirname(paths))) != "current-execution.json"]
+  markers <- .st_fold_path(markers)
+  for (pointer in setdiff(pointers, dirname(paths))) {
+    records <- paste0(.st_fold_path(dirname(pointer)), "/executions/")
+    id <- .st_recover_note(pointer)$meta$id
+    found <- if (.st_proof_string(id)) {
+      paste0(records, .st_fold_path(id), "/committed") %in% markers
+    } else any(startsWith(markers, records))
+    if (!found) {
+      cli::cli_abort(c(
+        "The execution record that {.file {pointer}} names is missing.",
+        "i" = "It may hold the ID of the store. Put it back from a copy. If it
+               is lost, delete that file to repair the catalog without it."
+      ))
+    }
+  }
+}
+
 # A drive fault must stop the repair, a damaged note must not. Bytes that make
 # no sense are damage only when all of them arrived.
 .st_recover_note <- function(path) {
@@ -211,12 +238,16 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
     } else {
       qs2::qs_deserialize(bytes)
     }
+    # stamp always writes these fields. Only the code can have no hash.
+    given <- names(meta)[lengths(meta) > 0L]
+    missing <- c(setdiff(c("format", "size_bytes", "content_hash"), given),
+      setdiff(c("code_hash", "parents"), names(meta)))
     # A vector in a scalar field would turn one version into several rows.
     for (field in c("content_hash", "code_hash", "format", "size_bytes")) {
       if (length(meta[[field]]) > 1L) stop("Not one value.")
       if (!length(meta[[field]])) meta[[field]] <- NULL
     }
-    list(meta = .st_sidecar_decode(meta), bytes = bytes)
+    list(meta = .st_sidecar_decode(meta), bytes = bytes, fields = missing)
   }, error = function(e) NULL)
   if (is.null(note) && !identical(as.numeric(length(bytes)),
       as.numeric(file.size(path)))) {
@@ -317,6 +348,7 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
   markers <- paths[grepl("/executions/[^/]+/COMMITTED$",
     substring(paths, nchar(prefix)), ignore.case = TRUE)]
   markers <- markers[!dir.exists(markers)]
+  .st_check_current_records(paths, markers)
   held <- dirname(paths[grepl("/versions/[^/]+/artifact$",
     substring(paths, nchar(prefix)), ignore.case = TRUE)])
   for (state in states) drop(state)
@@ -339,7 +371,7 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
   marks <- called %in% c("catalog.qs2", "catalog.lock", "catalog.lock.lock") &
     !paths %in% dirname(paths) &
     called != .st_fold_path(basename(dirname(paths))) &
-    !dirname(paths) %in% saved_files &
+    !dirname(paths) %in% c(saved_files, dirname(dirname(held))) &
     !.st_fold_path(dirname(paths)) %in%
       .st_fold_path(expand(aliases$stamp_path))
   unknown <- unique(c(paths[unknown], dirname(paths[marks])))
@@ -389,7 +421,8 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
       mode = fifelse(!is.na(json), fifelse(has_qs, "both", "json"), "qs2"))
   }
   # The JSON note counts, unless only the qs2 one says when and where. A field
-  # that one copy lost comes from the other. `fields` names what differs.
+  # that one copy lost comes from the other. `fields` names what differs, or
+  # what is in no copy.
   read <- function(notes, i, norm) {
     json <- .st_recover_note(notes$json[i])
     qs <- .st_recover_note(notes$qs[i])
@@ -402,6 +435,7 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
     note <- if (use_qs) qs else json
     other <- if (use_qs) json else qs
     if (!usable(note)) return(note)
+    missing <- intersect(note$fields, other$fields)
     note$fields <- .st_note_differences(note$meta, other$meta, norm)
     lost <- vapply(note$fields, function(field) {
       !length(note$meta[[field]]) || !length(other$meta[[field]])
@@ -412,6 +446,7 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
         note$meta[[field]] <- other$meta[[field]]
       }
     }
+    note$fields <- union(note$fields, missing)
     note
   }
   live <- notes(notes_of(files))
