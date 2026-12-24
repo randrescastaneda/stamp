@@ -1020,3 +1020,39 @@ test_that("a parent whose version is here is found by that version", {
   expect_equal(result$catalog, before$catalog)
   expect_identical(result$parents_differ$file, "c.rds")
 })
+
+test_that("an address that no other note records does not place a parent", {
+  root <- local_repair_store("first")
+  save <- function(value, file, alias, ...) {
+    st_save(value, file, alias = alias, verbose = FALSE, ...)[
+      c("path", "version_id")]
+  }
+  old <- save(1L, "a.rds", "first")
+  save(2L, "c.rds", "first", parents = list(old))
+  save(3L, "a.rds", "first")
+  suppressMessages(st_prune_versions("a.rds", 1L, dry_run = FALSE,
+    alias = "first"))
+  copy <- withr::local_tempdir()
+  fs::dir_copy(root, copy, overwrite = TRUE)
+  st_init(copy, alias = "second", verbose = FALSE)
+  # A parent in the first store stays there, although a copy of it is here.
+  now <- save(4L, "b.rds", "first")
+  fs::dir_copy(file.path(root, "b.rds"), file.path(copy, "b.rds"))
+  save(5L, "e.rds", "second", parents = list(now))
+  links <- .st_catalog_read("second")$parents_index
+  before <- .st_catalog_from_folders("second")
+  expect_equal(before$catalog$parents_index[order(child_artifact_id)],
+    links[order(child_artifact_id)], ignore_attr = TRUE)
+  expect_identical(nrow(before$parents_differ), 0L)
+  # The version of the parent was pruned, so only the address can place it.
+  note <- list.files(file.path(copy, "c.rds/versions"), "sidecar.json",
+    recursive = TRUE, full.names = TRUE)
+  meta <- jsonlite::read_json(note)
+  text <- readLines(note)
+  at <- grep('^  "path"', text)[1L]
+  text[at] <- sub(meta$path, sub("^/.", "/~", meta$path), text[at], fixed = TRUE)
+  writeLines(text, note)
+  result <- .st_catalog_from_folders("second")
+  expect_equal(result$catalog$parents_index, before$catalog$parents_index)
+  expect_identical(result$parents_differ$file, "c.rds")
+})

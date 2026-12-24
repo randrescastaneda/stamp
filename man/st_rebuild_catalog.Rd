@@ -30,8 +30,9 @@ disagrees with the note or one of them is damaged. The repair uses
 \code{parents.json} unless it is missing or damaged. If both are damaged, it
 uses what can be read of \code{parents.json}, or of the note when nothing can.
 A parent that only the other list still has is then lost. It also names
-a version whose list gives a wrong place for a parent. When the version
-of that parent is in this store, the repair uses the file it belongs to.
+a version whose note records an address of the store that no other note
+has, when that loses a parent. The repair then finds the parent by its
+version, or by an address that other notes confirm.
 \item \code{notes_differ} gives the file, the version ID and the names of the
 fields that differ between the two copies of a note, or that a note
 lost. A value that cannot be right, such as a size below zero, counts as
@@ -91,7 +92,7 @@ the other. A field that no copy has is empty in the catalog, and
 \code{notes_differ} names it. The repair does not change the notes, so
 \code{\link[=st_read_sidecar]{st_read_sidecar()}} can still refuse a damaged one.
 
-Two versions never have the same ID. When somebody copied the folder of a
+Two versions in a store never have the same ID, but copies do. When somebody copied the folder of a
 file to another place in the store, the copies are left out as \verb{copy of} the
 original. Copies whose place does not end like the original one are left out
 as \verb{wrong location}. Move a copy out of the store before you save there. If

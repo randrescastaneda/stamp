@@ -57,7 +57,7 @@
 #' `notes_differ` names it. The repair does not change the notes, so
 #' [st_read_sidecar()] can still refuse a damaged one.
 #'
-#' Two versions never have the same ID. When somebody copied the folder of a
+#' Two versions in a store never have the same ID, but copies do. When somebody copied the folder of a
 #' file to another place in the store, the copies are left out as `copy of` the
 #' original. Copies whose place does not end like the original one are left out
 #' as `wrong location`. Move a copy out of the store before you save there. If
@@ -100,8 +100,9 @@
 #'     `parents.json` unless it is missing or damaged. If both are damaged, it
 #'     uses what can be read of `parents.json`, or of the note when nothing can.
 #'     A parent that only the other list still has is then lost. It also names
-#'     a version whose list gives a wrong place for a parent. When the version
-#'     of that parent is in this store, the repair uses the file it belongs to.
+#'     a version whose note records an address of the store that no other note
+#'     has, when that loses a parent. The repair then finds the parent by its
+#'     version, or by an address that other notes confirm.
 #'   * `notes_differ` gives the file, the version ID and the names of the
 #'     fields that differ between the two copies of a note, or that a note
 #'     lost. A value that cannot be right, such as a size below zero, counts as
@@ -277,6 +278,16 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
   hashes <- vapply(paste(file_ids, facts, sep = "|"), secretbase::siphash13,
     character(1))
   sub("-[0-9]{10}$", "", version_id) %in% hashes
+}
+
+# The address of the store that a note records: its path without the place of
+# the file in the store.
+.st_recorded_root <- function(path, norm) {
+  if (!.st_proof_string(path) || !.st_same_artifact_location(path, norm)) {
+    return(NA_character_)
+  }
+  path <- .st_fold_path(chartr("\\", "/", path))
+  substr(path, 1L, nchar(path) - nchar(norm$rel_path))
 }
 
 # The IDs that a file can have: from its place in the store, or, in older
@@ -589,7 +600,9 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
             .st_artifact_id(p$path, alias, catalog)
           }, character(1)),
           parent_version_id = vapply(selected, `[[`, character(1), "version_id"),
-          child_artifact_id = ids[k], child_version_id = row$version_id)
+          child_artifact_id = ids[k], child_version_id = row$version_id,
+          place = .st_fold_path(chartr("\\", "/",
+            vapply(selected, `[[`, character(1), "path"))))
       }
       mode <- if (.st_sidecar_is_modern(meta)) {
         meta$attrs$stamp$sidecars
@@ -602,6 +615,8 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
         created_at = meta$created_at, sidecar_format = mode,
         save_number = NA_integer_, different = different,
         fields = toString(note$fields), unsure = unsure,
+        root = .st_recorded_root(meta$path, norm),
+        live_root = .st_recorded_root(current$meta$path, norm),
         own = .st_fits_version_id(meta, basename(dirs[i]), ids[k]),
         matches = .st_proof_string(meta$content_hash) &&
           identical(meta$created_at, current$meta$created_at) &&
@@ -609,10 +624,17 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
         exact = identical(note$bytes, current$bytes)))
     }
   }
-  .st_recovered_catalog(catalog, rows, links, others)
+  identify <- function(place) {
+    .st_artifact_id(.st_execution_path(place, alias)$logical_path, alias,
+      catalog)
+  }
+  .st_recovered_catalog(catalog, rows, links, others, .st_fold_path(prefix),
+    identify)
 }
 
-.st_recovered_catalog <- function(catalog, rows, links, others) {
+# `root` is the address of the store. `identify` gives the ID of a place in it.
+.st_recovered_catalog <- function(catalog, rows, links, others, root,
+                                  identify) {
   empty <- data.table(file = character(), version_id = character(),
     reason = character())
   versions <- rbindlist(c(list(empty), rows), fill = TRUE)
@@ -620,7 +642,7 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
   # somebody made by hand. The original is the one whose place the ID
   # confirms, else the deepest: a note records the whole place.
   if (any(is.na(versions$reason))) {
-    own <- original <- row <- NULL
+    own <- original <- row <- live_root <- NULL
     versions[, row := .I]
     first <- versions[is.na(reason)][order(-own, -nchar(file))]
     first[, original := file[1L], by = version_id]
@@ -628,12 +650,26 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
     set(versions, copied$row, "reason", paste("copy of", copied$original))
     links[copied$row] <- list(NULL)
 
-    # A link names the version of the parent. When that version is here, it
-    # says which file the parent is, whatever address the note records.
+    # A note places its parents by the address of the store that it records.
+    # When no other note records that address, it may be damaged. Then the
+    # version of the parent says which file it is, or else an address that
+    # the other notes confirm.
     here <- first[file == original]
+    recorded <- c(root, here$root, here[!duplicated(file), live_root])
+    seen <- table(recorded[!is.na(recorded)])
+    seen <- names(seen)[seen > 1L]
+    seen <- seen[order(-nchar(seen))]
     for (i in which(lengths(links) > 0L)) {
       link <- links[[i]]
+      alone <- !versions$root[i] %in% seen
+      if (!alone && !versions$different[i]) next
       id <- here$artifact_id[match(link$parent_version_id, here$version_id)]
+      for (j in which(is.na(id) & alone)) {
+        base <- seen[startsWith(link$place[j], seen)][1L]
+        if (!is.na(base)) {
+          id[j] <- identify(substring(link$place[j], nchar(base) + 1L))
+        }
+      }
       wrong <- !is.na(id) & id != link$parent_artifact_id
       if (any(wrong)) {
         links[[i]]$parent_artifact_id[wrong] <- id[wrong]
@@ -670,7 +706,8 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
     newest <- good[.st_newest_first(catalog$versions)]
     catalog$artifacts <- newest[, .(path = path[1L], format = format[1L],
       latest_version_id = version_id[1L], n_versions = .N), by = artifact_id]
-    catalog$parents_index <- rbindlist(c(list(catalog$parents_index), links))
+    links <- rbindlist(c(list(catalog$parents_index), links), fill = TRUE)
+    catalog$parents_index <- links[, names(catalog$parents_index), with = FALSE]
   }
   list(catalog = catalog, left_out = left_out, uncertain = uncertain,
     parents_differ = different, notes_differ = notes)
