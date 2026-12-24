@@ -1056,3 +1056,30 @@ test_that("an address that no other note records does not place a parent", {
   expect_equal(result$catalog$parents_index, before$catalog$parents_index)
   expect_identical(result$parents_differ$file, "c.rds")
 })
+
+test_that("a save writes the full address of a parent", {
+  root <- local_repair_store()
+  id <- st_save(1L, "sub/a.rds", verbose = FALSE)$version_id
+  st_save(1L, "a.rds", verbose = FALSE)
+  address <- file.path(root, "sub/a.rds")
+  withr::local_dir(withr::local_tempdir())
+  typed <- c("sub/a.rds", "./sub//a.rds", address,
+    file.path(root, "/sub/../sub/a.rds"))
+  for (path in typed) {
+    parent <- list(path = path, version_id = id)
+    for (parents in list(list(parent), parent, as.data.frame(parent))) {
+      child <- st_save(rnorm(1L), "c.rds", verbose = FALSE, parents = parents)
+      folder <- .st_version_dir("c.rds", child$version_id)
+      written <- .st_version_read_parents(folder)[[1L]]
+      expect_identical(written$path, address)
+      expect_identical(written$version_id, id)
+    }
+  }
+  expect_identical(nrow(st_children("sub/a.rds")), 12L)
+  expect_identical(nrow(st_children("a.rds")), 0L)
+  before <- .st_catalog_read()$parents_index
+  result <- .st_catalog_from_folders("default")
+  expect_equal(result$catalog$parents_index[order(child_version_id)],
+    before[order(child_version_id)], ignore_attr = TRUE)
+  expect_identical(nrow(result$parents_differ), 0L)
+})

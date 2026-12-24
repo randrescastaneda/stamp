@@ -47,7 +47,9 @@ match the request exactly; other descriptive fields do not affect equality.}
 \item{code}{Optional function/expression/character whose hash is stored as \code{code_hash}.}
 
 \item{parents}{Optional list of parent descriptors:
-\code{list(list(path = "<path>", version_id = "<id>"), ...)}.}
+\code{list(list(path = "<path>", version_id = "<id>"), ...)}. A relative path
+counts from the root of the store, as for \code{file}. The full address is
+saved.}
 
 \item{code_label}{Optional short label/description of the producing code (for humans).}
 

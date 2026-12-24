@@ -1334,6 +1334,33 @@ st_lineage <- function(path, depth = 1L, alias = NULL) {
   list()
 }
 
+# Write each parent's address out in full, as for the file itself: a relative
+# one counts from the root of the store. An address as the caller typed it means
+# another file once the working folder changes, and `a//b` does not match the
+# root of a store that moved.
+.st_parents_full_paths <- function(parents, alias = NULL) {
+  root <- .st_root_dir(alias = alias)
+  full <- function(path) {
+    if (!is.character(path)) return(path)
+    known <- !is.na(path) & nzchar(path)
+    relative <- known & !fs::is_absolute_path(path)
+    path[relative] <- file.path(root, path[relative])
+    path[known] <- .st_normalize_path(fs::path_expand(path[known]))
+    path
+  }
+  if (is.data.frame(parents) || !is.null(names(parents))) {
+    if ("path" %in% names(parents)) parents[["path"]] <- full(parents[["path"]])
+    return(parents)
+  }
+  if (!is.list(parents)) return(parents)
+  lapply(parents, function(parent) {
+    if (is.list(parent) && "path" %in% names(parent)) {
+      parent[["path"]] <- full(parent[["path"]])
+    }
+    parent
+  })
+}
+
 
 # ---- Reverse lineage (children) ----------------------------------------------
 
