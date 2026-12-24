@@ -30,9 +30,8 @@ disagrees with the note or one of them is damaged. The repair uses
 \code{parents.json} unless it is missing or damaged. If both are damaged, it
 uses what can be read of \code{parents.json}, or of the note when nothing can.
 A parent that only the other list still has is then lost. It also names
-a version whose note records an address of the store that no other note
-has, when that loses a parent. The repair then finds the parent by its
-version, or by an address that other notes confirm.
+a version with a parent that the repair could not confirm. See the
+section on parents.
 \item \code{notes_differ} gives the file, the version ID and the names of the
 fields that differ between the two copies of a note, or that a note
 lost. A value that cannot be right, such as a size below zero, counts as
@@ -120,6 +119,24 @@ readable, the repair stops. To undo a replacement, stop all use of the
 store and copy the file named by \code{backup} back over \code{catalog.qs2}. This
 restores the original damaged file. A missing catalog has no backup.
 }
+\section{Parents}{
+
+A note records its parents by address and version ID. The address places a
+parent when it is below the address of the store that the same note records,
+or below the present one. A version ID belongs to one file, so when the store
+still has that version, it confirms the file or corrects it. Older releases
+could save a relative address, which also needs the version.
+
+Everything else is a guess, and \code{parents_differ} names the version: the
+address and the version disagree, a relative address whose version is gone,
+or a note whose address of the store no other note has and that holds none of
+its parents. The guess is an address that another note records, then the root
+of the store for a relative address, else a file outside this store. Check
+those versions with \code{\link[=st_children]{st_children()}} before you rely on their parents. A
+parent outside the store is not named when another note confirms the address
+of the store.
+}
+
 \examples{
 \dontrun{
 preview <- st_rebuild_catalog()

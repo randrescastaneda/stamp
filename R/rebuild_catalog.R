@@ -85,6 +85,22 @@
 #' store and copy the file named by `backup` back over `catalog.qs2`. This
 #' restores the original damaged file. A missing catalog has no backup.
 #'
+#' @section Parents:
+#' A note records its parents by address and version ID. The address places a
+#' parent when it is below the address of the store that the same note records,
+#' or below the present one. A version ID belongs to one file, so when the store
+#' still has that version, it confirms the file or corrects it. Older releases
+#' could save a relative address, which also needs the version.
+#'
+#' Everything else is a guess, and `parents_differ` names the version: the
+#' address and the version disagree, a relative address whose version is gone,
+#' or a note whose address of the store no other note has and that holds none of
+#' its parents. The guess is an address that another note records, then the root
+#' of the store for a relative address, else a file outside this store. Check
+#' those versions with [st_children()] before you rely on their parents. A
+#' parent outside the store is not named when another note confirms the address
+#' of the store.
+#'
 #' @return Invisibly, a list with `written` (whether the catalog was written),
 #'   counts of `files`, `versions` and `parents` (parent links), `store_id`
 #'   (or `NULL`), `backup` (path or `NA`), and four data tables. File names
@@ -100,9 +116,8 @@
 #'     `parents.json` unless it is missing or damaged. If both are damaged, it
 #'     uses what can be read of `parents.json`, or of the note when nothing can.
 #'     A parent that only the other list still has is then lost. It also names
-#'     a version whose note records an address of the store that no other note
-#'     has, when that loses a parent. The repair then finds the parent by its
-#'     version, or by an address that other notes confirm.
+#'     a version with a parent that the repair could not confirm. See the
+#'     section on parents.
 #'   * `notes_differ` gives the file, the version ID and the names of the
 #'     fields that differ between the two copies of a note, or that a note
 #'     lost. A value that cannot be right, such as a size below zero, counts as
@@ -336,9 +351,9 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
   note
 }
 
-# The parents as the catalog records them, and whether the list was whole. The
-# usual reader drops broken entries, so count them before.
-.st_recover_parents <- function(parents, meta, norm) {
+# The parents as they were written, and whether the list was whole. The usual
+# reader drops broken entries, so count them before.
+.st_recover_parents <- function(parents) {
   usable <- .st_parents_normalize(parents)
   entries <- if (is.data.frame(parents)) {
     nrow(parents)
@@ -354,14 +369,12 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
       is.atomic(x) && length(x) == 1L && !is.na(x)
     }, logical(1)))
   }, logical(1))
-  meta$parents <- lapply(usable[single], lapply, as.character)
-  list(parents = .st_execution_parents(meta, norm),
+  list(parents = lapply(usable[single], lapply, as.character),
     whole = sum(single) == entries)
 }
 
 # Which of the facts that the catalog takes from a note differ in two copies.
-# `a` must name the right place.
-.st_note_differences <- function(a, b, norm) {
+.st_note_differences <- function(a, b) {
   value <- function(x) {
     if (!is.atomic(x) || length(x) != 1L || is.na(x)) return(NA_character_)
     # One copy can hold a whole number and the other the same as a decimal.
@@ -375,9 +388,8 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
   formats <- function(meta) {
     if (.st_sidecar_is_modern(meta)) meta$attrs$stamp$sidecars
   }
-  # The place in `a` is right. The one in `b` may be the damaged field.
-  parents <- identical(.st_recover_parents(a$parents, a, norm),
-    .st_recover_parents(b$parents, a, norm))
+  parents <- identical(.st_recover_parents(a$parents),
+    .st_recover_parents(b$parents))
   c(fields[!same], if (!parents) "parents",
     if (!identical(formats(a), formats(b))) "sidecars")
 }
@@ -521,7 +533,7 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
     if (!usable(note)) return(note)
     missing <- intersect(note$fields, other$fields)
     doubtful <- setdiff(note$fields, other$fields)
-    note$fields <- .st_note_differences(note$meta, other$meta, norm)
+    note$fields <- .st_note_differences(note$meta, other$meta)
     lost <- vapply(note$fields, function(field) {
       field %in% doubtful || !length(note$meta[[field]]) ||
         !length(other$meta[[field]])
@@ -582,13 +594,13 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
 
       # Use the other list when one is damaged. With both damaged, keep what
       # can be read, as a save does with an incomplete list.
-      original <- .st_recover_parents(meta$parents, meta, norm)
+      original <- .st_recover_parents(meta$parents)
       written <- original
       if (!is.na(parents[i])) {
         file <- .st_recover_note(parents[i])
         written <- if (is.null(file)) {
           list(parents = list(), whole = FALSE)
-        } else .st_recover_parents(file$meta, meta, norm)
+        } else .st_recover_parents(file$meta)
       }
       different <- !original$whole || !identical(original, written)
       use_note <- !written$whole &&
@@ -596,13 +608,9 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
       selected <- if (use_note) original$parents else written$parents
       if (length(selected)) {
         links[[i]] <- list(
-          parent_artifact_id = vapply(selected, function(p) {
-            .st_artifact_id(p$path, alias, catalog)
-          }, character(1)),
+          path = vapply(selected, `[[`, character(1), "path"),
           parent_version_id = vapply(selected, `[[`, character(1), "version_id"),
-          child_artifact_id = ids[k], child_version_id = row$version_id,
-          place = .st_fold_path(chartr("\\", "/",
-            vapply(selected, `[[`, character(1), "path"))))
+          child_artifact_id = ids[k], child_version_id = row$version_id)
       }
       mode <- if (.st_sidecar_is_modern(meta)) {
         meta$attrs$stamp$sidecars
@@ -624,16 +632,57 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
         exact = identical(note$bytes, current$bytes)))
     }
   }
-  identify <- function(place) {
-    .st_artifact_id(.st_execution_path(place, alias)$logical_path, alias,
-      catalog)
+  identify <- function(path) {
+    vapply(path, .st_artifact_id, character(1), alias = alias,
+      catalog = catalog, USE.NAMES = FALSE)
   }
-  .st_recovered_catalog(catalog, rows, links, others, .st_fold_path(prefix),
-    identify)
+  .st_recovered_catalog(catalog, rows, links, others, prefix, identify)
 }
 
-# `root` is the address of the store. `identify` gives the ID of a place in it.
-.st_recovered_catalog <- function(catalog, rows, links, others, root,
+# Which file each parent of a version is, and whether evidence confirms it.
+# `path` is the address of each parent and `known` the file in this store that
+# has that version, or NA. `own` is the root in the note of the child, `trusted`
+# whether another note records it too, and `recorded` are the roots in all notes.
+.st_place_parents <- function(path, known, own, trusted, prefix, recorded,
+                              identify) {
+  # Older saves kept the address as the caller typed it.
+  address <- as.character(fs::path_norm(chartr("\\", "/", path)))
+  relative <- !fs::is_absolute_path(address)
+  below <- function(roots) {
+    place <- rep(NA_character_, length(address))
+    for (root in roots) {
+      hit <- is.na(place) & startsWith(.st_fold_path(address), root)
+      place[hit] <- substring(address[hit], nchar(root) + 1L)
+    }
+    place
+  }
+  # A damaged root holds no parent, so one that does is right.
+  place <- below(c(own, .st_fold_path(prefix)))
+  # With a root that is right, any other parent is outside the store.
+  outside <- !relative & is.na(place) & trusted
+  sure <- !relative & (outside | !is.na(place))
+  guess <- !relative & !sure
+  place[guess] <- below(recorded)[guess]
+  # Older saves counted a relative address from the working folder, which nobody
+  # wrote down, and other readers from the root of the store.
+  place[relative] <- sub("^([.][.]/)+", "", address[relative])
+
+  # The ID of a version belongs to one file, so it confirms the place or
+  # corrects it. A copy of another store can hold the versions of a parent that
+  # is outside.
+  fixed <- !is.na(known) & !outside
+  ends <- function(x, y) {
+    endsWith(.st_fold_path(paste0("/", x)), .st_fold_path(paste0("/", y)))
+  }
+  same <- !is.na(place) & ends(known, place) & (relative | ends(place, known))
+  sure[fixed] <- (same & !guess)[fixed]
+  place[fixed] <- known[fixed]
+  list(id = identify(ifelse(is.na(place), path, paste0(prefix, place))),
+    sure = sure)
+}
+
+# `prefix` is the address of the store. `identify` gives the IDs of files.
+.st_recovered_catalog <- function(catalog, rows, links, others, prefix,
                                   identify) {
   empty <- data.table(file = character(), version_id = character(),
     reason = character())
@@ -650,31 +699,19 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
     set(versions, copied$row, "reason", paste("copy of", copied$original))
     links[copied$row] <- list(NULL)
 
-    # A note places its parents by the address of the store that it records.
-    # When no other note records that address, it may be damaged. Then the
-    # version of the parent says which file it is, or else an address that
-    # the other notes confirm.
+    # Two notes that record one address of the store confirm it.
     here <- first[file == original]
-    recorded <- c(root, here$root, here[!duplicated(file), live_root])
+    recorded <- c(.st_fold_path(prefix), here$root, here[!duplicated(file), live_root])
     seen <- table(recorded[!is.na(recorded)])
-    seen <- names(seen)[seen > 1L]
-    seen <- seen[order(-nchar(seen))]
+    recorded <- names(seen)[order(-nchar(names(seen)))]
     for (i in which(lengths(links) > 0L)) {
       link <- links[[i]]
-      alone <- !versions$root[i] %in% seen
-      if (!alone && !versions$different[i]) next
-      id <- here$artifact_id[match(link$parent_version_id, here$version_id)]
-      for (j in which(is.na(id) & alone)) {
-        base <- seen[startsWith(link$place[j], seen)][1L]
-        if (!is.na(base)) {
-          id[j] <- identify(substring(link$place[j], nchar(base) + 1L))
-        }
-      }
-      wrong <- !is.na(id) & id != link$parent_artifact_id
-      if (any(wrong)) {
-        links[[i]]$parent_artifact_id[wrong] <- id[wrong]
-        set(versions, i, "different", TRUE)
-      }
+      own <- versions$root[i]
+      parent <- .st_place_parents(link$path,
+        known = here$file[match(link$parent_version_id, here$version_id)],
+        own = own, trusted = seen[[own]] > 1L, prefix, recorded, identify)
+      links[[i]]$parent_artifact_id <- parent$id
+      if (!all(parent$sure)) set(versions, i, "different", TRUE)
     }
   }
   left_out <- rbind(others,
