@@ -19,7 +19,8 @@ counts of \code{files}, \code{versions} and \code{parents} (parent links), \code
 (or \code{NULL}), \code{backup} (path or \code{NA}), and three data tables. File names
 are relative to the store.
 \itemize{
-\item \code{left_out} gives the file, version ID and reason for each omission.
+\item \code{left_out} gives the file, version ID and reason for each omission. For
+another store inside this one it gives the folder and no version ID.
 \item \code{uncertain} gives the file and reason when the newest save is uncertain.
 \item \code{parents_differ} gives the file and version ID when \code{parents.json}
 disagrees with the note or is damaged. The repair uses \code{parents.json}
@@ -47,9 +48,15 @@ changed data. Ordinary reads may only warn, or say nothing with
 
 The old save numbers are lost. The current note identifies the newest
 version by save time and content. Ties favor identical notes, then the
-highest version ID. If no version matches, the clock decides. Check
-\code{uncertain} for unresolved ties and missing matches. A match gets save
-number 1. The next save gets 2, or 1 if there was no match.
+highest version ID. If no version matches, the clock decides. \code{uncertain}
+names the files with an unresolved tie, no match, or a match that is not
+the latest by the clock. That happens when a clock moved back, but also
+when somebody put back an old note. A match gets save number 1. The next
+save gets 2, or 1 if there was no match.
+
+A folder inside the store that has a state folder, or is the root of
+another alias, counts as another store. If it holds versions, \code{left_out}
+names it. Folders reached through a symbolic link are not read.
 
 Older positions depend on the clock. After a clock change, a request for
 the previous version may return a different save. Older releases of stamp

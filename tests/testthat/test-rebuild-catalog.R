@@ -104,7 +104,8 @@ test_that("a missing catalog can be restored but a readable one is protected", {
   fs::file_delete(path)
   expect_error(st_rebuild_catalog("unknown", FALSE), "alias|Alias")
   expect_false(file.exists(path))
-  result <- st_rebuild_catalog(dry_run = FALSE)
+  expect_warning(result <- st_rebuild_catalog(dry_run = FALSE), "uncertain")
+  expect_match(result$uncertain$reason, "clock")
   expect_true(is.na(result$backup))
   expect_equal(st_versions("x.rds"), before)
   expect_identical(st_latest("x.rds"), before$version_id[1L])
@@ -130,6 +131,7 @@ test_that("equal times and a new primary key still identify the last save", {
 
 test_that("capital letters in the names on the drive do not matter", {
   root <- local_repair_store()
+  st_save(0L, "Second/inner.rds", verbose = FALSE)
   repair_save(1L, 2L)
   last <- repair_save(2L, 1L)
   other <- file.path(root, "Second")
@@ -144,8 +146,9 @@ test_that("capital letters in the names on the drive do not matter", {
   fs::file_move(paste0(note, ".temporary"),
     file.path(dirname(note), "X.RDS.stmeta.json"))
   result <- .st_catalog_from_folders("default")
-  expect_identical(nrow(result$uncertain), 0L)
+  expect_match(result$uncertain$reason, "clock")
   expect_identical(result$catalog$artifacts$latest_version_id, last)
+  expect_identical(result$left_out$file, "Second")
 })
 
 test_that("equal content and time use exact notes before breaking ties by ID", {
@@ -194,9 +197,9 @@ test_that("only this store counts, including hidden and reserved folder names", 
   fs::dir_create(file.path(root, "nested", ".stamp"))
   fs::dir_copy(file.path(root, "raw"), file.path(root, ".stamp", "raw"))
   fs::file_delete(.st_catalog_path())
-  result <- st_rebuild_catalog(dry_run = FALSE)
+  expect_warning(result <- st_rebuild_catalog(dry_run = FALSE), "left out")
   expect_identical(result$files, length(files))
-  expect_identical(nrow(result$left_out), 0L)
+  expect_setequal(result$left_out$file, c("second", "nested"))
   expect_equal(lapply(files, st_versions), before)
 })
 
@@ -388,5 +391,97 @@ test_that("building from folders ignores a readable catalog and writes nothing",
   expect_identical(.st_versions("x.rds", "default", result$catalog)$version_id,
     c(three, one, two))
   expect_identical(st_hash_file(path), before)
-  expect_identical(nrow(result$uncertain), 0L)
+  expect_match(result$uncertain$reason, "clock")
+})
+
+test_that("a root written with ~ keeps the same catalog", {
+  home <- as.character(fs::path_norm(withr::local_tempdir()))
+  withr::local_envvar(HOME = home, R_FS_HOME = home)
+  root <- "~/stores/first"
+  expect_identical(as.character(fs::path_expand(root)),
+    file.path(home, "stores/first"))
+  st_init(root, alias = "tilde", verbose = FALSE)
+  id <- st_save(1L, "sub/x.rds", alias = "tilde", verbose = FALSE)$version_id
+  before <- .st_catalog_read("tilde")
+  result <- .st_catalog_from_folders("tilde")
+  expect_identical(result$catalog$artifacts$artifact_id,
+    before$artifacts$artifact_id)
+  expect_identical(result$catalog$artifacts$path, before$artifacts$path)
+  expect_identical(result$catalog$versions$version_id, id)
+  expect_identical(nrow(result$left_out), 0L)
+})
+
+test_that("a folder left aside as another store is named", {
+  root <- local_repair_store()
+  st_save(1L, "sub/x.rds", verbose = FALSE)
+  st_save(1L, "y.rds", verbose = FALSE)
+  fs::dir_create(file.path(root, "sub", ".stamp"))
+  fs::dir_create(file.path(root, "empty", ".stamp"))
+  fs::file_delete(.st_catalog_path())
+  expect_warning(result <- st_rebuild_catalog(dry_run = FALSE), "left out")
+  expect_identical(result$left_out$file, "sub")
+  expect_match(result$left_out$reason, "another store")
+  expect_identical(result$files, 1L)
+})
+
+test_that("a store without a state folder of its own is read", {
+  root <- withr::local_tempdir()
+  st_init(root, alias = "flat", state_dir = ".", verbose = FALSE)
+  id <- st_save(1L, "x.rds", alias = "flat", verbose = FALSE)$version_id
+  expect_identical(.st_catalog_from_folders("flat")$catalog$versions$version_id,
+    id)
+})
+
+test_that("odd parents are kept as text or reported, and never stop a store", {
+  root <- local_repair_store()
+  child <- st_save(3L, "c.rds", verbose = FALSE,
+    parents = list(list(path = file.path(root, "a.rds"), version_id = 20200101)))
+  before <- .st_catalog_read()$parents_index
+  expect_equal(.st_catalog_from_folders("default")$catalog$parents_index, before)
+  file <- file.path(.st_version_dir("c.rds", child$version_id), "parents.json")
+  for (odd in c('[{"path": "a.rds", "version_id": {}}]',
+                '[{"path": ["a", "b"], "version_id": "1"}]')) {
+    writeLines(odd, file)
+    result <- .st_catalog_from_folders("default")
+    expect_identical(result$parents_differ$version_id, child$version_id)
+    expect_equal(result$catalog$parents_index, before)
+  }
+})
+
+test_that("a readable qs2 note replaces a damaged JSON one", {
+  local_repair_store(mode = "both")
+  repair_save(1L, 1L)
+  last <- repair_save(2L, 2L)
+  before <- st_versions("x.rds")
+  writeLines("{", file.path(.st_version_dir("x.rds", last), "sidecar.json"))
+  writeLines("{", .st_sidecar_path("x.rds"))
+  fs::file_delete(.st_catalog_path())
+  result <- st_rebuild_catalog(dry_run = FALSE)
+  expect_identical(nrow(result$left_out) + nrow(result$uncertain), 0L)
+  expect_equal(st_versions("x.rds"), before)
+})
+
+test_that("a note that arrives incomplete is a drive fault, not damage", {
+  local_repair_store()
+  repair_save(1L, 1L)
+  read <- base::readBin
+  local_mocked_bindings(.package = "base",
+    readBin = function(con, what, n = 1L, ...) read(con, what, min(n, 20L), ...))
+  expect_error(.st_catalog_from_folders("default"), "Cannot read")
+})
+
+test_that("the live note must name the data, and stray files are ignored", {
+  local_repair_store()
+  first <- repair_save(1L, 1L)
+  second <- repair_save(2L, 1L)
+  versions <- dirname(.st_version_dir("x.rds", first))
+  writeLines("", file.path(versions, ".DS_Store"))
+  # Same time, other data: only the content tells the two apart.
+  for (id in c(first, second)) {
+    fs::file_copy(file.path(versions, id, "sidecar.json"),
+      .st_sidecar_path("x.rds"), overwrite = TRUE)
+    result <- .st_catalog_from_folders("default")
+    expect_identical(result$catalog$artifacts$latest_version_id, id)
+    expect_identical(nrow(result$left_out), 0L)
+  }
 })
