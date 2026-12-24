@@ -308,7 +308,8 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
   if (!.st_proof_string(path) || !.st_same_artifact_location(path, norm)) {
     return(NA_character_)
   }
-  path <- .st_fold_path(chartr("\\", "/", path))
+  path <- as.character(fs::path_expand(chartr("\\", "/", path)))
+  path <- .st_fold_path(path)
   substr(path, 1L, nchar(path) - nchar(norm$rel_path))
 }
 
@@ -639,7 +640,9 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
         exact = identical(note$bytes, current$bytes)))
     }
   }
-  identify <- function(path) {
+  # The registered root can start with `~`, and identifiers count from it.
+  identify <- function(place, path) {
+    path <- ifelse(is.na(place), path, file.path(cfg$root, place))
     vapply(path, .st_artifact_id, character(1), alias = alias,
       catalog = catalog, USE.NAMES = FALSE)
   }
@@ -653,7 +656,9 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
 .st_place_parents <- function(path, known, own, trusted, prefix, recorded,
                               identify) {
   # Older saves kept the address as the caller typed it.
-  address <- as.character(fs::path_norm(chartr("\\", "/", path)))
+  address <- as.character(fs::path_norm(
+    fs::path_expand(chartr("\\", "/", path))
+  ))
   relative <- !fs::is_absolute_path(address)
   below <- function(roots) {
     place <- rep(NA_character_, length(address))
@@ -686,11 +691,11 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
   same <- !is.na(place) & ends(known, place) & (relative | ends(place, known))
   sure[fixed] <- (same & !guess)[fixed]
   place[fixed] <- known[fixed]
-  list(id = identify(ifelse(is.na(place), path, paste0(prefix, place))),
-    sure = sure)
+  list(id = identify(place, path), sure = sure)
 }
 
-# `prefix` is the address of the store. `identify` gives the IDs of files.
+# `prefix` is the address of the store. `identify` gives the IDs of files from
+# their place in it, or from their address when they are outside.
 .st_recovered_catalog <- function(catalog, rows, links, others, prefix,
                                   identify) {
   empty <- data.table(file = character(), version_id = character(),

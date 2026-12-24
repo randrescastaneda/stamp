@@ -1337,15 +1337,23 @@ st_lineage <- function(path, depth = 1L, alias = NULL) {
 # Write each parent's address out in full, as for the file itself: a relative
 # one counts from the root of the store. An address as the caller typed it means
 # another file once the working folder changes, and `a//b` does not match the
-# root of a store that moved.
+# root of a store that moved. A store can be registered with `~`, and keeps it:
+# an address in the store starts as the store does. One outside it stays as it
+# is, for the other store may have been registered with `~` too.
 .st_parents_full_paths <- function(parents, alias = NULL) {
-  root <- .st_root_dir(alias = alias)
+  root <- .st_normalize_path(.st_root_dir(alias = alias))
+  expand <- function(path) .st_normalize_path(fs::path_expand(path))
   full <- function(path) {
     if (!is.character(path)) return(path)
     known <- !is.na(path) & nzchar(path)
     relative <- known & !fs::is_absolute_path(path)
     path[relative] <- file.path(root, path[relative])
-    path[known] <- .st_normalize_path(fs::path_expand(path[known]))
+    path[known] <- .st_normalize_path(path[known])
+    prefix <- paste0(sub("/+$", "", expand(root)), "/")
+    inside <- which(known)[startsWith(expand(path[known]), prefix)]
+    path[inside] <- .st_normalize_path(
+      file.path(root, substring(expand(path[inside]), nchar(prefix) + 1L))
+    )
     path
   }
   if (!is.list(parents)) return(parents)
