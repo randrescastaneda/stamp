@@ -46,7 +46,8 @@
 #' code and time in its note, so the repair can confirm these. When they do not
 #' fit, the version stays listed and `notes_differ` names it with the field
 #' `version_id`: a value changed, or somebody renamed or moved a folder. The ID
-#' does not cover the size and the format. The repair does not compare notes
+#' does not cover the size and the format, nor the number at the end of an ID
+#' that stamp adds when two equal saves have the same time. The repair does not compare notes
 #' with the data, so another possible size is taken as it is.
 #'
 #' With `st_opts(meta_format = "both")` each version has two copies of its note.
@@ -58,8 +59,10 @@
 #'
 #' Two versions never have the same ID. When somebody copied the folder of a
 #' file to another place in the store, the copies are left out as `copy of` the
-#' original. Move such a copy out of the store: with or without a repair, a
-#' save there would be added to the versions of the original.
+#' original. Copies whose place does not end like the original one are left out
+#' as `wrong location`. Move a copy out of the store before you save there. If
+#' its place is the end of the original one, such as `x.rds` for `sub/x.rds`,
+#' a save is added to the versions of the original, with or without a repair.
 #'
 #' The repair knows only what is in the store. When the whole folder of a file,
 #' of an older version or of an older execution record is gone, the result does
@@ -96,7 +99,9 @@
 #'     disagrees with the note or one of them is damaged. The repair uses
 #'     `parents.json` unless it is missing or damaged. If both are damaged, it
 #'     uses what can be read of `parents.json`, or of the note when nothing can.
-#'     A parent that only the other list still has is then lost.
+#'     A parent that only the other list still has is then lost. It also names
+#'     a version whose list gives a wrong place for a parent. When the version
+#'     of that parent is in this store, the repair uses the file it belongs to.
 #'   * `notes_differ` gives the file, the version ID and the names of the
 #'     fields that differ between the two copies of a note, or that a note
 #'     lost. A value that cannot be right, such as a size below zero, counts as
@@ -622,6 +627,19 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
     copied <- first[file != original]
     set(versions, copied$row, "reason", paste("copy of", copied$original))
     links[copied$row] <- list(NULL)
+
+    # A link names the version of the parent. When that version is here, it
+    # says which file the parent is, whatever address the note records.
+    here <- first[file == original]
+    for (i in which(lengths(links) > 0L)) {
+      link <- links[[i]]
+      id <- here$artifact_id[match(link$parent_version_id, here$version_id)]
+      wrong <- !is.na(id) & id != link$parent_artifact_id
+      if (any(wrong)) {
+        links[[i]]$parent_artifact_id[wrong] <- id[wrong]
+        set(versions, i, "different", TRUE)
+      }
+    }
   }
   left_out <- rbind(others,
     versions[!is.na(versions$reason), names(empty), with = FALSE])

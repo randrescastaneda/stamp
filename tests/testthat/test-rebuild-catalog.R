@@ -992,3 +992,31 @@ test_that("versions with an identifier made from an address are confirmed", {
   expect_identical(.st_catalog_from_folders("old")$notes_differ$fields,
     "version_id")
 })
+
+test_that("a parent whose version is here is found by that version", {
+  root <- local_repair_store("origin")
+  parents <- lapply(c("a.rds", "sub/b.rds"), function(file) {
+    st_save(file, file, alias = "origin", verbose = FALSE)[c("path", "version_id")]
+  })
+  for (child in c("c.rds", "d.rds")) {
+    st_save(child, child, alias = "origin", verbose = FALSE, parents = parents)
+  }
+  moved <- withr::local_tempdir()
+  fs::dir_copy(root, moved, overwrite = TRUE)
+  st_init(moved, alias = "elsewhere", verbose = FALSE)
+  before <- .st_catalog_from_folders("elsewhere")
+  expect_identical(nrow(before$parents_differ), 0L)
+  expect_equal(before$catalog$parents_index, .st_catalog_read("elsewhere")$parents_index,
+    ignore_attr = TRUE)
+  # The note of one child records another root: its end is still right.
+  note <- list.files(file.path(moved, "c.rds/versions"), "sidecar.json",
+    recursive = TRUE, full.names = TRUE)
+  meta <- jsonlite::read_json(note)
+  text <- readLines(note)
+  at <- grep('^  "path"', text)[1L]
+  text[at] <- sub(meta$path, sub("^/.", "/~", meta$path), text[at], fixed = TRUE)
+  writeLines(text, note)
+  result <- .st_catalog_from_folders("elsewhere")
+  expect_equal(result$catalog, before$catalog)
+  expect_identical(result$parents_differ$file, "c.rds")
+})
