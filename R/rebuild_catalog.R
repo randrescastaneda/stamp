@@ -46,16 +46,19 @@
 #' The repair compares them. It takes a field that one copy lost from the
 #' other. When both have a value and they differ, it uses the JSON copy, as
 #' [st_read_sidecar()] does for ordinary notes. With only one copy, a lost
-#' field is empty in the catalog and `notes_differ` names it, but a changed
-#' value that still makes sense cannot be noticed. The repair does not change
-#' the notes: [st_read_sidecar()] can still refuse a damaged one.
+#' field is empty in the catalog and `notes_differ` names it. A changed value
+#' that is still possible, such as another valid time, is taken as it is: the
+#' repair does not compare a note with the data. It does not change the notes
+#' either, so [st_read_sidecar()] can still refuse a damaged one.
 #'
 #' The repair knows only what is in the store. When the whole folder of a file,
 #' of an older version or of an older execution record is gone, the result does
 #' not name it, even if another file still names it as a parent: pruning leaves
-#' the same trace. When one of two copies of a note is gone, the catalog says
-#' that only the other is left. When the newest record of a file is gone, the repair stops,
-#' because that record may hold the store ID.
+#' the same trace. When one of two copies of an ordinary note is gone, the
+#' catalog says that only the other is left. A note with semantic values or an
+#' execution request keeps the formats it requires. When
+#' `current-execution.json` names a record that is missing, the repair stops,
+#' because that record may hold the store ID. The name itself can be wrong too.
 #'
 #' Older positions depend on the clock. After a clock change, a request for
 #' the previous version may return a different save. Older releases of stamp
@@ -86,7 +89,8 @@
 #'     A parent that only the other list still has is then lost.
 #'   * `notes_differ` gives the file, the version ID and the names of the
 #'     fields that differ between the two copies of a note, or that a note
-#'     lost.
+#'     lost. A value that cannot be right, such as a size below zero, counts as
+#'     lost. A format that is not in [st_formats()] is named but kept.
 #' @examples
 #' \dontrun{
 #' preview <- st_rebuild_catalog()
@@ -214,10 +218,35 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
       cli::cli_abort(c(
         "The execution record that {.file {pointer}} names is missing.",
         "i" = "It may hold the ID of the store. Put it back from a copy. If it
-               is lost, delete that file to repair the catalog without it."
+               is lost, or if that file itself is wrong, delete that file to
+               repair the catalog without it."
       ))
     }
   }
+}
+
+# The facts of a note that are absent or cannot be right. stamp always writes
+# these fields. Only the code can have no hash. A time that cannot be read
+# would let a policy by days delete the version.
+.st_lost_fields <- function(meta) {
+  text <- function(field, pattern) {
+    .st_proof_string(meta[[field]]) && grepl(pattern, meta[[field]])
+  }
+  hash <- "^[0-9a-f]{16}$"
+  size <- meta$size_bytes
+  no_code <- "code_hash" %in% names(meta) &&
+    (!length(meta$code_hash) || is.na(meta$code_hash))
+  right <- c(
+    created_at = text("created_at", "^[0-9T:.-]+Z$") &&
+      !is.na(.st_parse_utc_times(meta$created_at)),
+    format = .st_proof_string(meta$format) && meta$format %in% st_formats(),
+    size_bytes = is.numeric(size) && length(size) == 1L &&
+      is.finite(size) && size >= 0 && size == trunc(size),
+    content_hash = text("content_hash", hash),
+    code_hash = no_code || text("code_hash", hash),
+    parents = "parents" %in% names(meta)
+  )
+  names(right)[!right]
 }
 
 # A drive fault must stop the repair, a damaged note must not. Bytes that make
@@ -238,16 +267,15 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
     } else {
       qs2::qs_deserialize(bytes)
     }
-    # stamp always writes these fields. Only the code can have no hash.
-    given <- names(meta)[lengths(meta) > 0L]
-    missing <- c(setdiff(c("format", "size_bytes", "content_hash"), given),
-      setdiff(c("code_hash", "parents"), names(meta)))
     # A vector in a scalar field would turn one version into several rows.
     for (field in c("content_hash", "code_hash", "format", "size_bytes")) {
       if (length(meta[[field]]) > 1L) stop("Not one value.")
-      if (!length(meta[[field]])) meta[[field]] <- NULL
     }
-    list(meta = .st_sidecar_decode(meta), bytes = bytes, fields = missing)
+    lost <- .st_lost_fields(meta)
+    # A format can be one that this session does not know: name it, keep it.
+    empty <- names(meta)[lengths(meta) == 0L]
+    meta[intersect(c(setdiff(lost, "format"), empty), names(meta))] <- NULL
+    list(meta = .st_sidecar_decode(meta), bytes = bytes, fields = lost)
   }, error = function(e) NULL)
   if (is.null(note) && !identical(as.numeric(length(bytes)),
       as.numeric(file.size(path)))) {
@@ -436,13 +464,15 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
     other <- if (use_qs) json else qs
     if (!usable(note)) return(note)
     missing <- intersect(note$fields, other$fields)
+    doubtful <- setdiff(note$fields, other$fields)
     note$fields <- .st_note_differences(note$meta, other$meta, norm)
     lost <- vapply(note$fields, function(field) {
-      !length(note$meta[[field]]) || !length(other$meta[[field]])
+      field %in% doubtful || !length(note$meta[[field]]) ||
+        !length(other$meta[[field]])
     }, logical(1))
     note$conflicts <- note$fields[!lost]
     for (field in note$fields[lost]) {
-      if (!length(note$meta[[field]])) {
+      if (field %in% doubtful || !length(note$meta[[field]])) {
         note$meta[[field]] <- other$meta[[field]]
       }
     }
@@ -473,7 +503,7 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
       } else if (is.null(meta)) {
         "damaged note"
       } else if (!.st_proof_string(meta$created_at)) {
-        "missing save time"
+        "missing or damaged save time"
       } else if (!.st_same_artifact_location(meta$path, norm)) {
         "wrong location"
       }

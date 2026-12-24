@@ -854,3 +854,50 @@ test_that("a file called catalog without its current note is ordinary", {
   expect_identical(nrow(result$catalog$versions), 1L)
   expect_identical(result$uncertain$file, "catalog")
 })
+
+test_that("a value that cannot be right counts as lost", {
+  local_repair_store()
+  first <- repair_save(1L, 1L)
+  repair_save(2L, 2L)
+  note <- file.path(.st_version_dir("x.rds", first), "sidecar.json")
+  text <- readLines(note)
+  meta <- jsonlite::read_json(note)
+  damaged <- function(from, to) {
+    changed <- sub(from, to, text, fixed = TRUE)
+    expect_false(identical(changed, text))
+    writeLines(changed, note)
+    .st_catalog_from_folders("default")
+  }
+  # Without a real time, a policy by days would delete the version.
+  for (time in c("2020-01-01T12:00:00.000000[", "2020-13-01T12:00:00.000000Z",
+                 "2020-01-01T12:00:00.000000Zz")) {
+    result <- damaged(meta$created_at, time)
+    expect_identical(result$left_out$version_id, first)
+    expect_match(result$left_out$reason, "save time")
+  }
+  result <- damaged(meta$content_hash, sub(".$", "g", meta$content_hash))
+  expect_identical(result$notes_differ$fields, "content_hash")
+  result <- damaged(paste0(": ", meta$size_bytes), paste0(": -", meta$size_bytes))
+  expect_identical(result$notes_differ$fields, "size_bytes")
+  # The format may be one of the user's own: it is named, and kept.
+  result <- damaged('"rds"', '"mine"')
+  expect_identical(result$notes_differ$fields, "format")
+  writeLines(text, note)
+  latest <- file.path(dirname(dirname(note)), st_latest("x.rds"), "sidecar.json")
+  writeLines(sub('"rds"', '"mine"', readLines(latest), fixed = TRUE), latest)
+  result <- .st_catalog_from_folders("default")
+  expect_identical(result$catalog$artifacts$format, "mine")
+  expect_identical(result$notes_differ$fields, "format")
+})
+
+test_that("a real time in the other copy replaces a damaged one", {
+  local_repair_store(mode = "both")
+  first <- repair_save(1L, 1L)
+  repair_save(2L, 2L)
+  before <- .st_catalog_from_folders("default")
+  note <- file.path(.st_version_dir("x.rds", first), "sidecar.json")
+  writeLines(sub("000Z", "000[", readLines(note), fixed = TRUE), note)
+  result <- .st_catalog_from_folders("default")
+  expect_equal(result$catalog, before$catalog)
+  expect_identical(result$notes_differ$fields, "created_at")
+})
