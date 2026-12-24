@@ -97,8 +97,8 @@
 #' * The address is relative and that version is gone. It then counts from the
 #'   root of the store.
 #' * The address starts with `~` and that of the store in a note does not, or
-#'   the reverse, and the version is gone or the store has moved. `~` may have
-#'   been the home folder of another person or computer.
+#'   the reverse, and that version is gone. `~` may have been the home folder of
+#'   another person or computer.
 #' * The current note of the same save records another address of the store, and
 #'   the version of the parent is gone.
 #' * No other note confirms the address of the store in the note, and no parent
@@ -682,27 +682,24 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
     }
     place
   }
-  # A damaged root holds no parent, so one that does is right.
+  # Only the root in the same note proves where a parent was: both were written
+  # at the same time, and a damaged root holds no parent. The present address
+  # proves nothing, for another store can have been here then.
   place <- below(typed, own)
-  # `~` is the home folder of whoever saved, perhaps on another computer. With
-  # it in only one of two addresses, they cannot be compared.
-  tilde <- startsWith(typed, "~") & !startsWith(own, "~")
-  home <- tilde |
-    (any(startsWith(c(own, recorded), "~")) & !startsWith(typed, "~"))
-  # Another store can have been at the present address when the save was made,
-  # so that address proves nothing when the note records another.
-  now <- is.na(place)
-  place[now] <- below(expand(typed), roots)[now]
-  moved <- now & !own %in% roots
+  sure <- !relative & !is.na(place) & !disputed
+  elsewhere <- below(expand(typed), c(roots, recorded,
+    paste0(.st_fold_path(expand(recorded)), "/")))
   # With a root that is right, any other parent is outside the store. That is
   # certain when nothing else says that the parent is here. In a copy of the
-  # store of that parent something does, so keep the link and name it.
-  outside <- !relative & is.na(place) & trusted & !disputed & !home
-  elsewhere <- below(expand(typed), c(recorded, paste0(
-    .st_fold_path(expand(recorded)), "/")))
-  here <- !is.na(known) | !is.na(elsewhere)
-  sure <- !relative &
-    ((!is.na(place) & !tilde & !moved & !disputed) | (outside & !here))
+  # store of that parent something does, so keep the link and name it. `~` is
+  # the home folder of whoever saved, perhaps on another computer: with it in
+  # only one of two addresses, they cannot be compared.
+  tilde <- startsWith(typed, "~")
+  home <- (tilde & !startsWith(own, "~")) |
+    (!tilde & any(startsWith(c(own, recorded), "~")))
+  outside <- !relative & is.na(place) & is.na(below(expand(typed), roots)) &
+    trusted & !disputed & !home
+  sure[outside & is.na(known) & is.na(elsewhere)] <- TRUE
   guess <- !relative & is.na(place) & !outside
   place[guess] <- elsewhere[guess]
   # The catalog counts a relative address from the working folder of the save,
@@ -716,7 +713,8 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
     endsWith(.st_fold_path(paste0("/", x)), .st_fold_path(paste0("/", y)))
   }
   same <- !is.na(place) & ends(known, place) & (relative | ends(place, known))
-  sure[fixed] <- (same & !guess)[fixed]
+  # A note whose own root fits nothing is named all the same.
+  sure[fixed] <- (same & (!guess | home))[fixed]
   place[fixed] <- known[fixed]
   list(id = identify(place, path), sure = sure)
 }

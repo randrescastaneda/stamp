@@ -1212,15 +1212,15 @@ test_that("every way to write an address names the same parent or a doubt", {
     fs::dir_delete(fs::path_expand(
       file.path(root, "sub/a.rds/versions", first)))
     relative <- files[7:8]
-    check(alias, c(relative, if (start != "~") files[1:3]))
+    doubt <- c(relative, if (start == "~") files[4:6] else files[1:3])
+    check(alias, doubt)
     # In another home folder, `~` and the old home are two addresses.
     fs::file_move(file.path(homes[1L], alias), file.path(homes[2L], alias))
     withr::with_envvar(c(HOME = homes[2L], R_FS_HOME = homes[2L]), {
       moved <- paste0(alias, "-moved")
       st_init(file.path(homes[2L], alias), alias = moved, verbose = FALSE)
       result <- .st_catalog_from_folders(moved)
-      expect_setequal(result$parents_differ$file,
-        c(relative, if (start == "~") files[4:6] else files[1:3]))
+      expect_setequal(result$parents_differ$file, doubt)
       sure <- result$catalog$parents_index[
         !child_version_id %in% result$parents_differ$version_id]
       expect_identical(unique(sure$parent_artifact_id),

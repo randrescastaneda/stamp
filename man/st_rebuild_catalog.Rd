@@ -133,8 +133,8 @@ counts.
 \item The address is relative and that version is gone. It then counts from the
 root of the store.
 \item The address starts with \code{~} and that of the store in a note does not, or
-the reverse, and the version is gone or the store has moved. \code{~} may have
-been the home folder of another person or computer.
+the reverse, and that version is gone. \code{~} may have been the home folder of
+another person or computer.
 \item The current note of the same save records another address of the store, and
 the version of the parent is gone.
 \item No other note confirms the address of the store in the note, and no parent
