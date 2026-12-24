@@ -121,31 +121,32 @@ restores the original damaged file. A missing catalog has no backup.
 }
 \section{Parents}{
 
-A note records its parents by address and version ID. The address places a
-parent when it is below the address of the store that the same note records.
-A version ID belongs to one file, so when the store still has that version, it
-confirms the file or corrects it.
+A note records its parents by address and version ID. The address proves that
+a parent is in this store when it is below the address of the store that the
+same note records. Nothing else does: another store can have been at the
+present address, and a copy of a store has the same version IDs.
 
-\code{parents_differ} names a version when that evidence is missing or disagrees:
+\code{parents_differ} names a version when a parent is not proved:
 \itemize{
-\item The address and the version ID point to different files. The version ID
-counts.
-\item The address is relative and that version is gone. It then counts from the
-root of the store.
+\item The address proves it, but this store has that version in another file. The
+repair takes that file.
+\item The address is relative. The working folder of the save is not known.
 \item The address starts with \code{~} and that of the store in a note does not, or
-the reverse, and that version is gone. \code{~} may have been the home folder of
-another person or computer.
-\item The current note of the same save records another address of the store, and
-the version of the parent is gone.
+the reverse. \code{~} may have been the home folder of another person or
+computer.
+\item The address is below the present address of the store, but the note records
+another.
+\item The current note of the same save records another address of the store.
 \item No other note confirms the address of the store in the note, and no parent
-is below it. The version ID counts, then an address that other notes
-record. When both fail, the parent stays outside the store.
-\item The parent is below the present address of the store, but the note records
-another, and that version is gone. Another store may have been here then.
+is below it.
 \item The parent is outside the store, but its version is here, or other notes
 record its address as that of this store. This also happens in a copy of
 the store that the parent is in. The parent stays outside.
 }
+
+Except in the last case, the repair takes the file that has the version. When
+there is none, it takes the file at that address in the store, or for a
+relative address the file below the root. Else the parent stays outside.
 
 Any other parent outside the store is not named. When a note is damaged so that
 it records the present address of the store, only the current note of the same

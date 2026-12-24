@@ -86,29 +86,30 @@
 #' restores the original damaged file. A missing catalog has no backup.
 #'
 #' @section Parents:
-#' A note records its parents by address and version ID. The address places a
-#' parent when it is below the address of the store that the same note records.
-#' A version ID belongs to one file, so when the store still has that version, it
-#' confirms the file or corrects it.
+#' A note records its parents by address and version ID. The address proves that
+#' a parent is in this store when it is below the address of the store that the
+#' same note records. Nothing else does: another store can have been at the
+#' present address, and a copy of a store has the same version IDs.
 #'
-#' `parents_differ` names a version when that evidence is missing or disagrees:
-#' * The address and the version ID point to different files. The version ID
-#'   counts.
-#' * The address is relative and that version is gone. It then counts from the
-#'   root of the store.
+#' `parents_differ` names a version when a parent is not proved:
+#' * The address proves it, but this store has that version in another file. The
+#'   repair takes that file.
+#' * The address is relative. The working folder of the save is not known.
 #' * The address starts with `~` and that of the store in a note does not, or
-#'   the reverse, and that version is gone. `~` may have been the home folder of
-#'   another person or computer.
-#' * The current note of the same save records another address of the store, and
-#'   the version of the parent is gone.
+#'   the reverse. `~` may have been the home folder of another person or
+#'   computer.
+#' * The address is below the present address of the store, but the note records
+#'   another.
+#' * The current note of the same save records another address of the store.
 #' * No other note confirms the address of the store in the note, and no parent
-#'   is below it. The version ID counts, then an address that other notes
-#'   record. When both fail, the parent stays outside the store.
-#' * The parent is below the present address of the store, but the note records
-#'   another, and that version is gone. Another store may have been here then.
+#'   is below it.
 #' * The parent is outside the store, but its version is here, or other notes
 #'   record its address as that of this store. This also happens in a copy of
 #'   the store that the parent is in. The parent stays outside.
+#'
+#' Except in the last case, the repair takes the file that has the version. When
+#' there is none, it takes the file at that address in the store, or for a
+#' relative address the file below the root. Else the parent stays outside.
 #'
 #' Any other parent outside the store is not named. When a note is damaged so that
 #' it records the present address of the store, only the current note of the same
@@ -706,15 +707,12 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
   # which nobody wrote down, and the readers from the root of the store.
   place[relative] <- sub("^([.][.]/)+", "", typed[relative])
 
-  # The ID of a version belongs to one file, so it confirms the place or
-  # corrects it.
+  # In one store the ID of a version belongs to one file, so it gives the best
+  # guess and shows a wrong address. It proves nothing alone: a copy of another
+  # store has the same IDs.
   fixed <- !is.na(known) & !outside
-  ends <- function(x, y) {
-    endsWith(.st_fold_path(paste0("/", x)), .st_fold_path(paste0("/", y)))
-  }
-  same <- !is.na(place) & ends(known, place) & (relative | ends(place, known))
-  # A note whose own root fits nothing is named all the same.
-  sure[fixed] <- (same & (!guess | home))[fixed]
+  sure[fixed] <- (sure & !is.na(place) &
+    .st_fold_path(place) == .st_fold_path(known))[fixed]
   place[fixed] <- known[fixed]
   list(id = identify(place, path), sure = sure)
 }

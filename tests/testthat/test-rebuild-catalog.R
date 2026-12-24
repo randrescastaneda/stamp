@@ -1111,13 +1111,13 @@ test_that("the working folder does not decide who a parent is", {
   result <- .st_catalog_from_folders("short")
   expect_equal(result$catalog$parents_index, before)
   expect_identical(result$parents_differ$version_id, store$version)
-  # With its version here, the parent is certain.
+  # Its version gives a better guess, but a copy of another store has it too.
   store$parent$version_id <- id
   retype_parents(store, "a.rds")
   result <- .st_catalog_from_folders("short")
   expect_identical(result$catalog$parents_index$parent_artifact_id,
     .st_artifact_id(file.path(store$root, "sub/a.rds"), "short"))
-  expect_identical(nrow(result$parents_differ), 0L)
+  expect_identical(result$parents_differ$version_id, store$version)
 })
 
 test_that("an address that is typed in another way is the same one", {
@@ -1206,13 +1206,12 @@ test_that("every way to write an address names the same parent or a doubt", {
         secretbase::siphash13("sub/a.rds"))
       expect_setequal(result$parents_differ$file, doubt)
     }
-    check(alias, character())
+    doubt <- files[c(7:8, if (start == "~") 4:6 else 1:3)]
+    check(alias, doubt)
     # Without the version of the parent only the address can place it.
     save(2L, "sub/a.rds")
     fs::dir_delete(fs::path_expand(
       file.path(root, "sub/a.rds/versions", first)))
-    relative <- files[7:8]
-    doubt <- c(relative, if (start == "~") files[4:6] else files[1:3])
     check(alias, doubt)
     # In another home folder, `~` and the old home are two addresses.
     fs::file_move(file.path(homes[1L], alias), file.path(homes[2L], alias))
@@ -1246,4 +1245,26 @@ test_that("a store in the place of another one does not take its files", {
   fs::file_move(file.path(base, "staging"), current)
   result <- .st_catalog_from_folders("current")
   expect_identical(result$parents_differ$version_id, child$version_id)
+})
+
+test_that("a copy of a store does not take the files of the original", {
+  home <- as.character(fs::path_real(withr::local_tempdir()))
+  withr::local_envvar(HOME = home, R_FS_HOME = home)
+  local_stamp_state()
+  local_st_opts(meta_format = "json", versioning = "content",
+    retain_versions = Inf)
+  first <- file.path(home, "first")
+  st_init(first, alias = "first", verbose = FALSE)
+  parent <- st_save(1L, "a.rds", alias = "first", verbose = FALSE)
+  fs::dir_copy(first, file.path(home, "work"))
+  st_init("~/work", alias = "work", verbose = FALSE)
+  st_save(2L, "a.rds", alias = "work", verbose = FALSE)
+  # The copy has that version too, but the parent is in the first store.
+  child <- withr::with_dir(first, lapply(c(parent$path, "a.rds"), function(path) {
+    st_save(path, "c.rds", alias = "work", verbose = FALSE,
+      parents = list(list(path = path, version_id = parent$version_id)))
+  }))
+  result <- .st_catalog_from_folders("work")
+  expect_setequal(result$parents_differ$version_id,
+    vapply(child, `[[`, character(1), "version_id"))
 })
