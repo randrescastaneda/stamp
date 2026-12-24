@@ -21,6 +21,7 @@ are relative to the store.
 \itemize{
 \item \code{left_out} gives the file, version ID and reason for each omission. For
 another store inside this one it gives the folder and no version ID.
+Files saved inside the state folder are left out as \verb{unexpected place}.
 \item \code{uncertain} gives the file and reason when the newest save is uncertain.
 \item \code{parents_differ} gives the file and version ID when \code{parents.json}
 disagrees with the note or one of them is damaged. The repair uses
@@ -53,8 +54,9 @@ changed data. Ordinary reads may only warn, or say nothing with
 The old save numbers are lost. The current note identifies the newest
 version by save time and content. Ties favor identical notes, then the
 highest version ID. If no version matches, the clock decides. \code{uncertain}
-names the files with an unresolved tie, no match, or a match that is not
-the latest by the clock. That happens when a clock moved back, but also
+names the files with an unresolved tie, no match, two copies of the current
+note with another time or content, or a match that is not the latest by the
+clock. That happens when a clock moved back, but also
 when somebody put back an old note. A match gets save number 1. The next
 save gets 2, or 1 if there was no match.
 
@@ -62,10 +64,10 @@ Another store can be inside this one. When it is registered with
 \code{\link[=st_init]{st_init()}}, its files are left aside and \code{left_out} names its folder if it
 holds versions. When it is not, its catalog or its state folder stops the
 repair until it is registered with its own root. One case cannot be
-recognized: a store that is not registered, lost its catalog, and has a
-state folder with neither the usual name \code{.stamp} nor the name used by this
-store. Its files would enter this catalog, so register it first. Folders
-reached through a symbolic link are not read and not reported.
+recognized: a store that is not registered, lost its catalog and the lock
+file of its catalog, and has a state folder that is not called \code{.stamp}.
+Its files would enter this catalog, so register it first. Folders reached
+through a symbolic link are not read and not reported.
 
 With \code{st_opts(meta_format = "both")} each version has two copies of its note.
 The repair compares them. It takes a field that one copy lost from the

@@ -198,7 +198,10 @@ test_that("only this store counts, including hidden and reserved folder names", 
   fs::file_delete(.st_catalog_path())
   expect_warning(result <- st_rebuild_catalog(dry_run = FALSE), "left out")
   expect_identical(result$files, length(files))
-  expect_identical(result$left_out$file, "second")
+  # The copies inside the state folder are named one by one.
+  expect_setequal(result$left_out$file, c("second",
+    ".stamp/raw/versions/part.rds", ".stamp/raw/executions/ok.rds",
+    ".stamp/raw/stmeta/ok.rds"))
   expect_equal(lapply(files, st_versions), before)
 })
 
@@ -672,4 +675,82 @@ test_that("two copies of a note that disagree are compared and reported", {
   expect_identical(result$notes_differ$fields, "size_bytes")
   fs::file_delete(.st_catalog_path())
   expect_warning(st_rebuild_catalog(dry_run = FALSE), "notes")
+})
+
+test_that("the lock of an unknown store stops the repair too", {
+  root <- withr::local_tempdir()
+  st_init(root, alias = "outer", state_dir = "meta", verbose = FALSE)
+  st_save(1L, "x.rds", alias = "outer", verbose = FALSE)
+  made <- withr::local_tempdir()
+  st_init(made, alias = "made", state_dir = "meta", verbose = FALSE)
+  st_save(2L, "inner.rds", alias = "made", verbose = FALSE)
+  # A copy without the list and without the empty folders of its state.
+  fs::dir_copy(made, file.path(root, "sub"))
+  state <- file.path(root, "sub", "meta")
+  fs::file_delete(file.path(state, "catalog.qs2"))
+  fs::dir_delete(file.path(state, c("temp", "logs")))
+  expect_gt(length(list.files(state)), 0L)
+  expect_error(.st_catalog_from_folders("outer"), "another store")
+})
+
+test_that("every version folder is either in the catalog or named", {
+  root <- withr::local_tempdir()
+  st_init(root, alias = "meta", state_dir = "meta", verbose = FALSE)
+  local_st_opts(versioning = "content", retain_versions = Inf)
+  st_save(1L, "x.rds", alias = "meta", verbose = FALSE)
+  # stamp lets a file be saved inside its own state folder.
+  first <- st_save(1L, "meta/sales.rds", alias = "meta", verbose = FALSE)
+  second <- st_save(2L, "meta/sales.rds", alias = "meta", verbose = FALSE)
+  # An older version folder that lost everything in it.
+  empty <- file.path(dirname(.st_version_dir("x.rds",
+    st_latest("x.rds", "meta"), alias = "meta")), "emptied")
+  fs::dir_create(empty)
+  writeLines("", file.path(dirname(empty), ".DS_Store"))
+  result <- .st_catalog_from_folders("meta")
+  expect_identical(nrow(result$catalog$versions), 1L)
+  expect_setequal(result$left_out$version_id,
+    c(first$version_id, second$version_id, "emptied"))
+  expect_setequal(result$left_out$file, c("meta/sales.rds", "x.rds"))
+  # A version folder that also looks like a file.
+  id <- result$catalog$versions$version_id
+  fs::dir_create(file.path(dirname(empty), id, "stmeta"))
+  expect_true(id %in% .st_catalog_from_folders("meta")$left_out$version_id)
+})
+
+test_that("current notes that disagree make the newest version uncertain", {
+  local_repair_store(mode = "both")
+  old <- repair_save(1L, 2L)
+  repair_save(2L, 1L)
+  expect_identical(.st_catalog_from_folders("default")$uncertain$reason,
+    "the clock disagrees with the live note")
+  # An older JSON note was put back, the qs2 one is the current one.
+  fs::file_copy(file.path(.st_version_dir("x.rds", old), "sidecar.json"),
+    .st_sidecar_path("x.rds"), overwrite = TRUE)
+  result <- .st_catalog_from_folders("default")
+  expect_identical(result$uncertain$file, "x.rds")
+  expect_match(result$uncertain$reason, "two copies")
+})
+
+test_that("two copies are compared on place and required formats too", {
+  root <- local_repair_store(mode = "both")
+  a <- st_save(1L, "a.rds", verbose = FALSE)
+  request <- repair_request(root, parents = list(a[c("path", "version_id")]))
+  saved <- st_save(2L, "out.rds", request = request, verbose = FALSE,
+    parents = list(a[c("path", "version_id")]))
+  before <- .st_catalog_from_folders("default")
+  expect_identical(nrow(before$notes_differ), 0L)
+  note <- file.path(.st_version_dir("out.rds", saved$version_id), "sidecar.json")
+  meta <- jsonlite::read_json(note)
+  write <- function(meta) {
+    jsonlite::write_json(meta, note, auto_unbox = TRUE, digits = NA)
+    .st_catalog_from_folders("default")
+  }
+  odd <- meta
+  odd$attrs$stamp$sidecars <- "json"
+  expect_identical(write(odd)$notes_differ$fields, "sidecars")
+  odd <- meta
+  odd$path <- "/elsewhere/other.rds"
+  result <- write(odd)
+  expect_identical(result$notes_differ$fields, "path")
+  expect_equal(result$catalog, before$catalog)
 })

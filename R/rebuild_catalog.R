@@ -26,8 +26,9 @@
 #' The old save numbers are lost. The current note identifies the newest
 #' version by save time and content. Ties favor identical notes, then the
 #' highest version ID. If no version matches, the clock decides. `uncertain`
-#' names the files with an unresolved tie, no match, or a match that is not
-#' the latest by the clock. That happens when a clock moved back, but also
+#' names the files with an unresolved tie, no match, two copies of the current
+#' note with another time or content, or a match that is not the latest by the
+#' clock. That happens when a clock moved back, but also
 #' when somebody put back an old note. A match gets save number 1. The next
 #' save gets 2, or 1 if there was no match.
 #'
@@ -35,10 +36,10 @@
 #' [st_init()], its files are left aside and `left_out` names its folder if it
 #' holds versions. When it is not, its catalog or its state folder stops the
 #' repair until it is registered with its own root. One case cannot be
-#' recognized: a store that is not registered, lost its catalog, and has a
-#' state folder with neither the usual name `.stamp` nor the name used by this
-#' store. Its files would enter this catalog, so register it first. Folders
-#' reached through a symbolic link are not read and not reported.
+#' recognized: a store that is not registered, lost its catalog and the lock
+#' file of its catalog, and has a state folder that is not called `.stamp`.
+#' Its files would enter this catalog, so register it first. Folders reached
+#' through a symbolic link are not read and not reported.
 #'
 #' With `st_opts(meta_format = "both")` each version has two copies of its note.
 #' The repair compares them. It takes a field that one copy lost from the
@@ -64,6 +65,7 @@
 #'   are relative to the store.
 #'   * `left_out` gives the file, version ID and reason for each omission. For
 #'     another store inside this one it gives the folder and no version ID.
+#'     Files saved inside the state folder are left out as `unexpected place`.
 #'   * `uncertain` gives the file and reason when the newest save is uncertain.
 #'   * `parents_differ` gives the file and version ID when `parents.json`
 #'     disagrees with the note or one of them is damaged. The repair uses
@@ -239,6 +241,7 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
 }
 
 # Which of the facts that the catalog takes from a note differ in two copies.
+# `a` must name the right place.
 .st_note_differences <- function(a, b, norm) {
   value <- function(x) {
     if (!is.atomic(x) || length(x) != 1L || is.na(x)) return(NA_character_)
@@ -250,9 +253,14 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
   same <- vapply(fields, function(field) {
     identical(value(a[[field]]), value(b[[field]]))
   }, logical(1))
+  formats <- function(meta) {
+    if (.st_sidecar_is_modern(meta)) meta$attrs$stamp$sidecars
+  }
+  # The place in `a` is right. The one in `b` may be the damaged field.
   parents <- identical(.st_recover_parents(a$parents, a, norm),
-    .st_recover_parents(b$parents, b, norm))
-  c(fields[!same], if (!parents) "parents")
+    .st_recover_parents(b$parents, a, norm))
+  c(fields[!same], if (!parents) "parents",
+    if (!identical(formats(a), formats(b))) "sidecars")
 }
 
 # Use one inventory for live notes, version notes and all presence checks.
@@ -284,6 +292,10 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
   states <- registered(c(cfg$stamp_path, aliases$stamp_path))
   others <- registered(aliases$root)
   others <- others[vapply(others, drop, logical(1))]
+  # Every folder here that holds a version must end in the catalog or in
+  # `left_out`, whatever the rules below make of the folders around it.
+  held <- dirname(paths[grepl("/versions/[^/]+/artifact$",
+    substring(paths, nchar(prefix)), ignore.case = TRUE)])
   for (state in states) drop(state)
   others <- data.table(file = substring(others, nchar(prefix) + 1L),
     version_id = NA_character_, reason = "inside another store")
@@ -299,12 +311,14 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
   unknown <- called == ".stamp" |
     (called == .st_fold_path(basename(cfg$state_dir)) & has("temp") &
       has("logs"))
-  # A saved file called catalog.qs2 is a folder with that same name.
-  catalogs <- called == "catalog.qs2" & !paths %in% dirname(paths) &
-    .st_fold_path(basename(dirname(paths))) != "catalog.qs2" &
-    !.st_fold_path(paths) %in% .st_fold_path(
-      file.path(expand(aliases$stamp_path), "catalog.qs2"))
-  unknown <- unique(c(paths[unknown], dirname(paths[catalogs])))
+  # The catalog and its lock mark a state folder, whatever its name. A saved
+  # file called catalog.qs2 is not one: it lies in a folder with that name.
+  marks <- called %in% c("catalog.qs2", "catalog.lock", "catalog.lock.lock") &
+    !paths %in% dirname(paths) &
+    called != .st_fold_path(basename(dirname(paths))) &
+    !.st_fold_path(dirname(paths)) %in%
+      .st_fold_path(expand(aliases$stamp_path))
+  unknown <- unique(c(paths[unknown], dirname(paths[marks])))
   if (length(unknown)) {
     cli::cli_abort(c(
       "There is another store inside this one. Its state folder is {.file {unknown}}.",
@@ -325,9 +339,16 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
   markers <- markers[!dir.exists(markers)]
   catalog$store_id <- .st_recover_store_id(markers)
   dirs <- paths[grepl("/versions/[^/]+$", relative, ignore.case = TRUE)]
-  # A version folder has something in it. A stray file has not.
-  dirs <- dirs[dirs %in% dirname(paths) &
-    is.na(found(file.path(dirs, "stmeta")))]
+  # A stray file is not a version folder, but one that lost its files is.
+  full <- dirs %in% dirname(paths)
+  full[!full] <- dir.exists(dirs[!full])
+  dirs <- dirs[full & is.na(found(file.path(dirs, "stmeta")))]
+  missed <- setdiff(held, dirs)
+  others <- rbind(others, data.table(
+    file = substring(dirname(dirname(missed)), nchar(prefix) + 1L),
+    version_id = basename(missed),
+    reason = rep("unexpected place", length(missed))
+  ))
   storage <- dirname(dirname(dirs))
   files <- unique(storage)
   index <- match(storage, files)
@@ -357,13 +378,17 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
     use_qs <- usable(qs) && !usable(json)
     note <- if (use_qs) qs else json
     other <- if (use_qs) json else qs
-    fields <- .st_note_differences(note$meta, other$meta, norm)
-    for (field in fields) {
+    if (!usable(note)) return(note)
+    note$fields <- .st_note_differences(note$meta, other$meta, norm)
+    lost <- vapply(note$fields, function(field) {
+      !length(note$meta[[field]]) || !length(other$meta[[field]])
+    }, logical(1))
+    note$conflicts <- note$fields[!lost]
+    for (field in note$fields[lost]) {
       if (!length(note$meta[[field]])) {
         note$meta[[field]] <- other$meta[[field]]
       }
     }
-    note$fields <- fields
     note
   }
   live <- notes(file.path(files, "stmeta", paste0(basename(files), ".stmeta")))
@@ -379,6 +404,7 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
     k <- index[group[1L]]
     norm <- norms[[k]]
     current <- read(live, k, norm)
+    unsure <- any(c("created_at", "content_hash") %in% current$conflicts)
     for (i in group) {
       note <- if (data[i]) read(saved, i, norm)
       meta <- note$meta
@@ -430,7 +456,7 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
         size_bytes = as.numeric(meta$size_bytes %||% NA_real_),
         created_at = meta$created_at, sidecar_format = mode,
         save_number = NA_integer_, different = different,
-        fields = toString(note$fields),
+        fields = toString(note$fields), unsure = unsure,
         matches = .st_proof_string(meta$content_hash) &&
           identical(meta$created_at, current$meta$created_at) &&
           identical(meta$content_hash, current$meta$content_hash),
@@ -460,6 +486,8 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
       count <- sum(matches & (exact == exact[.N]))
       why <- if (!count) "no matching live note" else if (count > 1L) {
         "several matching notes"
+      } else if (unsure[1L]) {
+        "the two copies of the live note differ"
       } else if (max(created_at) > created_at[.N]) {
         "the clock disagrees with the live note"
       } else NA_character_
