@@ -29,12 +29,15 @@
 #'   UNIONed (kept if **any** condition keeps it):
 #'   - `n`: keep the latest **n** per artifact.
 #'   - `days`: keep versions whose `created_at` is within the last **days** days.
-#'   - `keep_latest` / `min_keep` (internal fields in some flows) ensure at least
-#'     a floor of versions are preserved; typical use is covered by `n` + `days`.
 #'
-#' **Grouping & order.** Pruning decisions are made per artifact, after sorting
-#' each artifact’s versions by `created_at` (newest → oldest). The “latest n”
-#' condition is applied on this order.
+#' **Grouping & order.** For each file, pruning keeps the first version
+#' listed by [st_versions()], even when `n` is zero or that version falls
+#' outside the time window. The first `n` versions follow the same order.
+#' The `days` rule still uses `created_at`.
+#'
+#' Removing the last unnumbered row written by an older stamp can change
+#' the order of the remaining versions. Earlier save numbers can then
+#' determine which version comes first.
 #'
 #' **Dry runs vs destructive mode.** With `dry_run = TRUE`, the function only
 #' reports what *would* be pruned (and estimates reclaimed space). With
@@ -42,7 +45,7 @@
 #' each artifact's `versions/` folder and updates the catalog accordingly:
 #'   - removes rows from the `versions` table,
 #'   - adjusts each artifact’s `n_versions` and `latest_version_id`
-#'     (to the newest remaining version), or drops the artifact row if none remain.
+#'     to reflect the remaining versions.
 #'
 #' **Scope.** You can restrict pruning to specific artifacts by supplying their paths via the `path` argument. By default (`path = NULL`), pruning considers all artifacts recorded in the catalog. If you provide one or more artifact paths, only versions associated with those artifacts are considered for pruning.
 #'
@@ -174,10 +177,10 @@ st_prune_versions <- function(
       }
     }
 
-    # Attach artifact paths to versions (data.table safe subset)
+    # Determine save order from the catalog before joining paths.
     arts <- cat$artifacts[, .(artifact_id, path)]
     vers <- merge(
-      cat$versions,
+      cat$versions[.st_newest_first(cat$versions)],
       arts,
       by = "artifact_id",
       all.x = TRUE,
@@ -187,37 +190,13 @@ st_prune_versions <- function(
       vers <- vers[path %in% want_logical_path]
     }
 
-    # For safety, ensure creation ordering newest -> oldest with deterministic tie-breaker.
-    # Use version_id as secondary key (descending) to avoid flakiness when multiple versions
-    # share the identical created_at second.
-    # Sort ONCE with artifact_id as primary key to enable efficient grouping
-    setorder(vers, artifact_id, -created_at, -version_id)
-
-    # Group by artifact and choose which versions to KEEP under policy
+    # Keep the newest version of each file even outside the time window.
     split_idx <- split(seq_len(nrow(vers)), vers$artifact_id)
     keep_ids <- character(0)
-
-    # Always keep at least 1 newest per artifact (conservative default)
-    min_keep <- 1L
-
-    for (aid in names(split_idx)) {
-      idx <- split_idx[[aid]]
+    for (idx in split_idx) {
       block <- vers[idx]
-      # No need to re-sort: data is already sorted by artifact_id, -created_at, -version_id
-      # from the single setorder() call above
-
-      # Compute "keep" set from normalized policy
-      kid <- .st_policy_keep_ids(block, pol)
-
-      # Enforce min_keep (pad with newest if policy returned fewer)
-      if (length(kid) < min_keep && nrow(block) > 0L) {
-        kid <- unique(c(
-          kid,
-          block$version_id[seq_len(min(nrow(block), min_keep))]
-        ))
-      }
-
-      keep_ids <- c(keep_ids, kid)
+      selected <- .st_policy_keep_ids(block, pol)
+      keep_ids <- c(keep_ids, block$version_id[1L], selected)
     }
 
     keep_ids <- unique(keep_ids)
@@ -382,55 +361,19 @@ st_prune_versions <- function(
       !(child_version_id %in% successfully_deleted)
     ]
 
-    # Recompute artifacts table (n_versions & latest_version_id)
-    # Use vectorized data.table operations instead of row-by-row updates
-    # Get unique affected artifact IDs (those with deletions or no remaining versions)
+    # Removing an unnumbered row may change the order of the remaining saves.
     affected_artifacts <- unique(candidates$artifact_id)
-
-    # For each affected artifact, compute updated stats from remaining versions
-    artifact_updates <- cat$versions[
-      artifact_id %in% affected_artifacts,
-      {
-        if (.N == 0L) {
-          # No versions remain for this artifact - will be deleted below
-          data.table(
-            artifact_id = artifact_id[1L],
-            n_versions = 0L,
-            latest_version_id = NA_character_
-          )
-        } else {
-          # Find newest version (already ordered by created_at desc from merge)
-          ord <- order(created_at, version_id, decreasing = TRUE)
-          list(
-            artifact_id = artifact_id[1L],
-            n_versions = .N,
-            latest_version_id = version_id[ord[1L]]
-          )
-        }
-      },
+    remaining <- cat$versions[artifact_id %in% affected_artifacts]
+    artifact_updates <- remaining[.st_newest_first(remaining),
+      .(n_versions = .N, latest_version_id = version_id[1L]),
       by = artifact_id
     ]
+    idx <- match(artifact_updates$artifact_id, cat$artifacts$artifact_id)
+    cat$artifacts[idx, `:=`(
+      n_versions = artifact_updates$n_versions,
+      latest_version_id = artifact_updates$latest_version_id
+    )]
 
-    # Update artifacts with new stats (by-reference update)
-    for (i in seq_len(nrow(artifact_updates))) {
-      aid <- artifact_updates$artifact_id[i]
-      if (artifact_updates$n_versions[i] == 0L) {
-        # Remove artifacts with no remaining versions
-        cat$artifacts <- cat$artifacts[artifact_id != aid]
-      } else {
-        # Update n_versions and latest_version_id for this artifact
-        a_idx <- which(cat$artifacts$artifact_id == aid)
-        if (length(a_idx) > 0L) {
-          cat$artifacts$latest_version_id[
-            a_idx
-          ] <- artifact_updates$latest_version_id[i]
-          cat$artifacts$n_versions[a_idx] <- artifact_updates$n_versions[i]
-        }
-      }
-    }
-
-    # Optionally convert back to data.table for persistence consistency
-    # Already data.table invariant
     .st_catalog_write(cat, alias)
     candidates
   })

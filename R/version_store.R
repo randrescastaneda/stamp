@@ -260,7 +260,8 @@
       code_hash = character(),
       size_bytes = numeric(),
       created_at = character(),
-      sidecar_format = character()
+      sidecar_format = character(),
+      save_number = integer()
     ),
     parents_index = data.table(
       parent_artifact_id = character(),
@@ -331,8 +332,13 @@
 #' Return a table of recorded versions for the artifact identified by
 #' `path` from the catalog. When `data.table` is available the result is a
 #' `data.table`; otherwise a base `data.frame` is returned. The table contains
-#' one row per recorded version with the columns described below. Rows are
-#' ordered by `created_at` descending.
+#' one row per recorded version, newest first.
+#'
+#' Stamp numbers saves separately for each file, so a clock that stops or
+#' moves back does not change their order. Older versions of stamp saved
+#' without numbers. For a file with such saves, rows added after the last
+#' unnumbered row come first, in reverse save order. The rest follow in
+#' descending order of `created_at`, then `version_id`.
 #'
 #' @inheritParams st_path
 #' @param alias Optional stamp alias to target a specific stamp folder.
@@ -406,9 +412,6 @@ st_versions <- function(path, alias = NULL) {
 
   # Subset first so coercion and sorting only modify the selected copy.
   out <- ver[which(ver$artifact_id == aid)]
-  if (nrow(out) == 0L) {
-    return(out)
-  }
 
   # created_at coercion (handle accidental list columns)
   if (is.list(out$created_at)) {
@@ -438,12 +441,37 @@ st_versions <- function(path, alias = NULL) {
     ))
     out <- out[!bad]
   }
-  if (nrow(out) == 0L) {
-    return(out) # empty data.table
+  if (nrow(out)) {
+    out <- out[.st_newest_first(out)]
   }
-
-  setorder(out, -created_at, -version_id)
+  # Keep the save number internal, even for an empty result.
+  if ("save_number" %in% names(out)) {
+    set(out, j = "save_number", value = NULL)
+  }
   out
+}
+
+# Return catalog row positions, newest first within each file. Older stamps
+# append rows without numbers. Only saves after the last such row are known
+# to be newer, so keep the time order through that row. Pruning it can make
+# earlier save numbers count again.
+.st_newest_first <- function(versions) {
+  number <- versions[["save_number"]] %||% integer(nrow(versions))
+  rows <- data.table(
+    artifact_id = versions$artifact_id,
+    position = seq_len(nrow(versions)),
+    number = number,
+    created_at = as.character(versions$created_at),
+    version_id = versions$version_id
+  )
+  if (anyNA(rows$number)) {
+    rows[, number := {
+      last_missing <- max(0L, which(is.na(number)))
+      fifelse(seq_len(.N) > last_missing, number, 0L)
+    }, by = artifact_id]
+  }
+  setorder(rows, artifact_id, -number, -created_at, -version_id)
+  return(rows$position)
 }
 
 #' Get the latest version_id for an artifact path
@@ -524,7 +552,7 @@ st_latest <- function(path, alias = NULL) {
         cli::cli_abort("No versions found for {.file {path}}")
       }
 
-      # vers is already sorted by created_at descending (newest first)
+      # st_versions() lists the newest save first.
       idx <- abs(version) + 1
       if (idx > nrow(vers)) {
         cli::cli_abort(c(
@@ -1096,8 +1124,8 @@ st_lineage <- function(path, depth = 1L, alias = NULL) {
 }
 
 # What the catalog must say about one new version: the artifact, its version
-# row and its parents. The identifier depends on what `cat` already records
-# for this artifact.
+# row and its parents. Allocate the identifier and save number together
+# from the versions already recorded for this artifact.
 .st_catalog_new_entry <- function(
   cat,
   artifact_path,
@@ -1133,6 +1161,8 @@ st_lineage <- function(path, depth = 1L, alias = NULL) {
     vid <- paste0(base_vid, sprintf("-%010d", suffix))
   }
 
+  known <- cat$versions[["save_number"]][cat$versions$artifact_id == aid]
+
   parent_rows <- lapply(.st_parents_normalize(parents), function(p) {
     data.table(
       # The same identifier as for the child. A parent outside this alias
@@ -1158,7 +1188,8 @@ st_lineage <- function(path, depth = 1L, alias = NULL) {
       code_hash = code_hash %||% NA_character_,
       size_bytes = as.numeric(size_bytes),
       created_at = as.character(created_at),
-      sidecar_format = sidecar_format
+      sidecar_format = sidecar_format,
+      save_number = max(0L, known, na.rm = TRUE) + 1L
     ),
     parents = rbindlist(parent_rows, use.names = TRUE, fill = TRUE)
   )

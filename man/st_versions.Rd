@@ -26,8 +26,14 @@ An empty table is returned when no versions exist for the given path.
 Return a table of recorded versions for the artifact identified by
 \code{path} from the catalog. When \code{data.table} is available the result is a
 \code{data.table}; otherwise a base \code{data.frame} is returned. The table contains
-one row per recorded version with the columns described below. Rows are
-ordered by \code{created_at} descending.
+one row per recorded version, newest first.
+}
+\details{
+Stamp numbers saves separately for each file, so a clock that stops or
+moves back does not change their order. Older versions of stamp saved
+without numbers. For a file with such saves, rows added after the last
+unnumbered row come first, in reverse save order. The rest follow in
+descending order of \code{created_at}, then \code{version_id}.
 }
 \examples{
 local({

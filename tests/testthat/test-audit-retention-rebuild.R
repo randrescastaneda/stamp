@@ -840,6 +840,7 @@ test_that("pruning honors timestamp ties and minimum preservation", {
     st_save(i, p)
   }
   cat <- stamp:::.st_catalog_read()
+  cat$versions$save_number <- NULL
   cat$versions$created_at <- rep("2020-01-01T00:00:00Z", 3)
   data.table::setorder(cat$versions, version_id)
   stamp:::.st_catalog_write(cat)
@@ -854,6 +855,39 @@ test_that("pruning honors timestamp ties and minimum preservation", {
     st_versions(p)$version_id,
     sort(cat$versions$version_id, decreasing = TRUE)[1:2]
   )
+  st_prune_versions(p, 0, dry_run = FALSE)
+  expect_equal(st_versions(p)$version_id, expected)
+  expect_equal(stamp:::.st_catalog_read()$artifacts$latest_version_id, expected)
+  expect_identical(st_load(p, verbose = FALSE), 3L)
+  expect_equal(nrow(st_prune_versions(p, Inf)), 0L)
+  expect_equal(nrow(st_prune_versions(file.path(root, "missing.rds"), 1)), 0L)
+})
+
+test_that("pruning uses save numbers for ties and preserves the last save", {
+  local_stamp_state()
+  local_st_opts(
+    default_format = "rds",
+    meta_format = "json",
+    versioning = "content",
+    retain_versions = Inf
+  )
+  root <- stamp:::.st_normalize_path(withr::local_tempdir())
+  st_init(root)
+  p <- file.path(root, "a.rds")
+  ids <- vapply(1:3, function(i) st_save(i, p)$version_id, character(1))
+  cat <- stamp:::.st_catalog_read()
+  cat$versions$created_at <- rep("2020-01-01T00:00:00Z", 3)
+  # Make catalog order differ from save order, as in a batch.
+  cat$versions <- cat$versions[c(3, 1, 2)]
+  stamp:::.st_catalog_write(cat)
+  expected <- ids[3L]
+  expect_setequal(
+    st_prune_versions(p, list(n = 0, days = 0))$version_id,
+    setdiff(cat$versions$version_id, expected)
+  )
+  st_prune_versions(p, 2, dry_run = FALSE)
+  expect_equal(stamp:::.st_catalog_read()$artifacts$latest_version_id, expected)
+  expect_identical(st_versions(p)$version_id, ids[3:2])
   st_prune_versions(p, 0, dry_run = FALSE)
   expect_equal(st_versions(p)$version_id, expected)
   expect_equal(stamp:::.st_catalog_read()$artifacts$latest_version_id, expected)

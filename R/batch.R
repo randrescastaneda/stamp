@@ -105,7 +105,7 @@ st_batch_start <- function(alias) {
   catalogs[!present] <- list(.st_catalog_empty())
   st_state_set(batch = list(
     start = data.table::copy(catalogs), catalogs = catalogs,
-    present = present, entries = list(), saves = 0L, seen = list(),
+    present = present, entries = list(), seen = list(),
     id = basename(tempfile("batch-"))
   ))
 
@@ -191,10 +191,9 @@ st_batch_finish <- function(entries = list()) {
   invisible(recorded)
 }
 
-# Point each file to its last save. Notes can arrive in any order, some after
-# an earlier try, and a clock can step back, so each note has its number in
-# the batch. Forked processes go on from the same number, and only one
-# process saves a given file.
+# Notes can arrive in any order, even after an earlier attempt to finish.
+# Each file has one writer, so its highest recorded save number identifies
+# its last save even when the clock steps back.
 .st_batch_point <- function(catalog, path, notes) {
   field <- function(name) vapply(notes, `[[`, character(1), name)
   versions <- function() {
@@ -202,7 +201,8 @@ st_batch_finish <- function(entries = list()) {
   }
   notes <- notes[field("catalog_path") == path &
     versions() %in% catalog$versions$version_id]
-  notes <- notes[order(vapply(notes, `[[`, integer(1), "save"))]
+  numbers <- vapply(notes, function(note) note$version$save_number, integer(1))
+  notes <- notes[order(numbers)]
   notes <- notes[!duplicated(field("artifact_id"), fromLast = TRUE)]
 
   files <- field("artifact_id")
@@ -274,8 +274,6 @@ st_batch_finish <- function(entries = list()) {
   batch$catalogs[[key]] <- .st_catalog_add_entry(batch$catalogs[[key]], entry)
   entry$catalog_path <- key
   entry$batch <- batch$id
-  batch$saves <- batch$saves + 1L
-  entry$save <- batch$saves
   batch$entries <- c(batch$entries, list(entry))
   st_state_set(batch = batch)
 

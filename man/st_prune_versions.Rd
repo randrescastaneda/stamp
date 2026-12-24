@@ -44,14 +44,17 @@ UNIONed (kept if \strong{any} condition keeps it):
 \itemize{
 \item \code{n}: keep the latest \strong{n} per artifact.
 \item \code{days}: keep versions whose \code{created_at} is within the last \strong{days} days.
-\item \code{keep_latest} / \code{min_keep} (internal fields in some flows) ensure at least
-a floor of versions are preserved; typical use is covered by \code{n} + \code{days}.
 }
 }
 
-\strong{Grouping & order.} Pruning decisions are made per artifact, after sorting
-each artifact’s versions by \code{created_at} (newest → oldest). The “latest n”
-condition is applied on this order.
+\strong{Grouping & order.} For each file, pruning keeps the first version
+listed by \code{\link[=st_versions]{st_versions()}}, even when \code{n} is zero or that version falls
+outside the time window. The first \code{n} versions follow the same order.
+The \code{days} rule still uses \code{created_at}.
+
+Removing the last unnumbered row written by an older stamp can change
+the order of the remaining versions. Earlier save numbers can then
+determine which version comes first.
 
 \strong{Dry runs vs destructive mode.} With \code{dry_run = TRUE}, the function only
 reports what \emph{would} be pruned (and estimates reclaimed space). With
@@ -60,7 +63,7 @@ each artifact's \verb{versions/} folder and updates the catalog accordingly:
 \itemize{
 \item removes rows from the \code{versions} table,
 \item adjusts each artifact’s \code{n_versions} and \code{latest_version_id}
-(to the newest remaining version), or drops the artifact row if none remain.
+to reflect the remaining versions.
 }
 
 \strong{Scope.} You can restrict pruning to specific artifacts by supplying their paths via the \code{path} argument. By default (\code{path = NULL}), pruning considers all artifacts recorded in the catalog. If you provide one or more artifact paths, only versions associated with those artifacts are considered for pruning.

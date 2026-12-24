@@ -1,5 +1,8 @@
 # stamp (development version)
 
+* Stamp records save order for each file, so tied or backward clocks no
+  longer confuse new saves. Pruning keeps the newest version even outside
+  the requested time window. Older, unnumbered saves still use their dates.
 * `st_batch_start()`, `st_batch_take()` and `st_batch_finish()` let workers
   save different files at the same time. Finishing a batch checks each
   catalog and adds new versions once per store. A failed finish keeps the

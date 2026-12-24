@@ -317,7 +317,10 @@ Integrity checks on load (if enabled via `st_opts(verify_on_load = TRUE)`):
 No. The latest version per artifact is **always** protected.
 
 **What’s the union semantics of `list(n, days)`?**
-A version is kept if it is among the **n most recent** *or* if its `created_at` falls within the **days** window.
+Pruning always keeps the first version listed by `st_versions()`. It also
+keeps the first **n** versions on that list and any version whose `created_at`
+falls within the **days** window. If pruning removes the last unnumbered
+save from an older stamp, the remaining versions can return to save order.
 
 **Where are PKs stored?**
 In each artifact’s sidecar JSON under sibling `stmeta/`. `st_load()` re-attaches them as `attr(x, "stamp_pk")`.
