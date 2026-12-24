@@ -31,13 +31,20 @@
 #' when somebody put back an old note. A match gets save number 1. The next
 #' save gets 2, or 1 if there was no match.
 #'
-#' A folder inside the store that is the root of another alias, or has a folder
-#' called `.stamp` or like the state folder of this store, counts as another
-#' store. If it holds versions, `left_out` names it. A catalog in any other
-#' folder stops the repair until that store is registered with [st_init()]. A
-#' store that is not registered, has its own name for the state folder and
-#' lost its catalog cannot be recognized: register it first. Folders reached
-#' through a symbolic link are not read and not reported.
+#' Another store can be inside this one. When it is registered with
+#' [st_init()], its files are left aside and `left_out` names its folder if it
+#' holds versions. When it is not, its catalog or its state folder stops the
+#' repair until it is registered with its own root. One case cannot be
+#' recognized: a store that is not registered, lost its catalog, and has a
+#' state folder with neither the usual name `.stamp` nor the name used by this
+#' store. Its files would enter this catalog, so register it first. Folders
+#' reached through a symbolic link are not read and not reported.
+#'
+#' With `st_opts(meta_format = "both")` each version has two copies of its note.
+#' The repair compares them. It takes a field that one copy lost from the
+#' other. When both have a value and they differ, it uses the JSON copy, as
+#' [st_read_sidecar()] does for ordinary notes. With only one copy, a changed
+#' value that still makes sense cannot be noticed.
 #'
 #' Older positions depend on the clock. After a clock change, a request for
 #' the previous version may return a different save. Older releases of stamp
@@ -53,7 +60,7 @@
 #'
 #' @return Invisibly, a list with `written` (whether the catalog was written),
 #'   counts of `files`, `versions` and `parents` (parent links), `store_id`
-#'   (or `NULL`), `backup` (path or `NA`), and three data tables. File names
+#'   (or `NULL`), `backup` (path or `NA`), and four data tables. File names
 #'   are relative to the store.
 #'   * `left_out` gives the file, version ID and reason for each omission. For
 #'     another store inside this one it gives the folder and no version ID.
@@ -61,13 +68,17 @@
 #'   * `parents_differ` gives the file and version ID when `parents.json`
 #'     disagrees with the note or one of them is damaged. The repair uses
 #'     `parents.json` unless it is missing or damaged. If both are damaged, it
-#'     keeps the parents that can still be read.
+#'     uses what can be read of `parents.json`, or of the note when nothing can.
+#'     A parent that only the other list still has is then lost.
+#'   * `notes_differ` gives the file, the version ID and the names of the
+#'     fields that differ between the two copies of a note.
 #' @examples
 #' \dontrun{
 #' preview <- st_rebuild_catalog()
 #' preview$left_out
 #' preview$uncertain
 #' preview$parents_differ
+#' preview$notes_differ
 #' # After checking the preview and stopping other use of the store
 #' repair <- st_rebuild_catalog(dry_run = FALSE)
 #' repair$backup
@@ -135,9 +146,13 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
   if (nrow(result$parents_differ)) {
     cli::cli_warn("Parent lists differ. See {.field parents_differ}.")
   }
+  if (nrow(result$notes_differ)) {
+    cli::cli_warn("Two copies of some notes differ. See {.field notes_differ}.")
+  }
   invisible(list(written = !dry_run, files = files, versions = versions,
     parents = parents, store_id = catalog$store_id, left_out = result$left_out,
     uncertain = result$uncertain, parents_differ = result$parents_differ,
+    notes_differ = result$notes_differ,
     backup = result$backup))
 }
 
@@ -223,6 +238,23 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
     whole = sum(single) == entries)
 }
 
+# Which of the facts that the catalog takes from a note differ in two copies.
+.st_note_differences <- function(a, b, norm) {
+  value <- function(x) {
+    if (!is.atomic(x) || length(x) != 1L || is.na(x)) return(NA_character_)
+    # One copy can hold a whole number and the other the same as a decimal.
+    as.character(if (is.numeric(x)) as.numeric(x) else x)
+  }
+  fields <- c("path", "created_at", "content_hash", "code_hash", "format",
+    "size_bytes")
+  same <- vapply(fields, function(field) {
+    identical(value(a[[field]]), value(b[[field]]))
+  }, logical(1))
+  parents <- identical(.st_recover_parents(a$parents, a, norm),
+    .st_recover_parents(b$parents, b, norm))
+  c(fields[!same], if (!parents) "parents")
+}
+
 # Use one inventory for live notes, version notes and all presence checks.
 .st_catalog_from_folders <- function(alias) {
   cfg <- .st_alias_get(alias)
@@ -236,36 +268,50 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
   paths <- as.character(fs::dir_ls(root, all = TRUE, recurse = TRUE))
   # Drop what is inside a folder, and say whether it held any version.
   drop <- function(folder) {
-    inside <- startsWith(.st_fold_path(paste0(paths, "/")),
+    # Unlike paste0(), file.path() gives nothing for no paths.
+    inside <- startsWith(.st_fold_path(file.path(paths, "")),
       paste0(.st_fold_path(folder), "/"))
     held <- any(grepl("/versions/", substring(paths[inside], nchar(prefix)),
       ignore.case = TRUE))
     paths <<- paths[!inside]
     held
   }
-  state <- expand(cfg$stamp_path)
-  if (!identical(state, root)) drop(state)
-  states <- paths[.st_fold_path(basename(paths)) %in%
-    .st_fold_path(c(".stamp", cfg$state_dir))]
-  others <- unique(c(dirname(states), expand(st_alias_list()$root)))
-  others <- others[startsWith(.st_fold_path(others), .st_fold_path(prefix))]
+  # Only a registered store can be left aside: its root is known.
+  aliases <- st_alias_list()
+  registered <- function(folders) {
+    paths[.st_fold_path(paths) %in% .st_fold_path(expand(folders))]
+  }
+  states <- registered(c(cfg$stamp_path, aliases$stamp_path))
+  others <- registered(aliases$root)
   others <- others[vapply(others, drop, logical(1))]
+  for (state in states) drop(state)
   others <- data.table(file = substring(others, nchar(prefix) + 1L),
     version_id = NA_character_, reason = "inside another store")
-  # Any other catalog belongs to a store whose root is not known: its state
-  # folder can have any name and depth. Taking its files into this store
-  # would let a pruning here delete them.
-  catalogs <- paths[.st_fold_path(basename(paths)) == "catalog.qs2" &
+  # Any other state folder belongs to a store whose root is not known: the
+  # folder can have any name and depth. Taking the files of that store into
+  # this one would let a pruning here delete them, so never guess the root.
+  called <- .st_fold_path(basename(paths))
+  has <- function(name) {
+    .st_fold_path(file.path(paths, name)) %in% .st_fold_path(paths)
+  }
+  # st_init() makes these two folders. Without them, a folder that only shares
+  # the name this store chose is an ordinary one.
+  unknown <- called == ".stamp" |
+    (called == .st_fold_path(basename(cfg$state_dir)) & has("temp") &
+      has("logs"))
+  # A saved file called catalog.qs2 is a folder with that same name.
+  catalogs <- called == "catalog.qs2" & !paths %in% dirname(paths) &
     .st_fold_path(basename(dirname(paths))) != "catalog.qs2" &
-    !paths %in% dirname(paths)]
-  known <- file.path(expand(st_alias_list()$stamp_path), "catalog.qs2")
-  catalogs <- catalogs[!.st_fold_path(catalogs) %in% .st_fold_path(known)]
-  if (length(catalogs)) {
+    !.st_fold_path(paths) %in% .st_fold_path(
+      file.path(expand(aliases$stamp_path), "catalog.qs2"))
+  unknown <- unique(c(paths[unknown], dirname(paths[catalogs])))
+  if (length(unknown)) {
     cli::cli_abort(c(
-      "There is another store inside this one, with its list in {.file {catalogs}}.",
-      "i" = "Register it first with {.fn st_init}, with its own alias, root and
-             {.arg state_dir}, so that its files are left aside. If it is only
-             a copy of a list, move it out of the store."
+      "There is another store inside this one. Its state folder is {.file {unknown}}.",
+      "i" = "Register it first with {.fn st_init}, with its own alias,
+             {.arg state_dir} and {.arg root} (the folder that its files are
+             in), so that they are left aside. If no store is there, move that
+             folder out."
     ))
   }
   # One name can have capitals in one place and not in another. Return the
@@ -298,16 +344,27 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
     list(json = json, qs = qs,
       mode = fifelse(!is.na(json), fifelse(has_qs, "both", "json"), "qs2"))
   }
-  # The JSON note counts, unless only the qs2 one says when and where.
+  # The JSON note counts, unless only the qs2 one says when and where. A field
+  # that one copy lost comes from the other. `fields` names what differs.
   read <- function(notes, i, norm) {
+    json <- .st_recover_note(notes$json[i])
+    qs <- .st_recover_note(notes$qs[i])
+    if (is.null(json) || is.null(qs)) return(json %||% qs)
     usable <- function(note) {
       .st_proof_string(note$meta$created_at) &&
         .st_same_artifact_location(note$meta$path, norm)
     }
-    json <- .st_recover_note(notes$json[i])
-    if (usable(json)) return(json)
-    qs <- .st_recover_note(notes$qs[i])
-    if (is.null(json) || usable(qs)) qs else json
+    use_qs <- usable(qs) && !usable(json)
+    note <- if (use_qs) qs else json
+    other <- if (use_qs) json else qs
+    fields <- .st_note_differences(note$meta, other$meta, norm)
+    for (field in fields) {
+      if (!length(note$meta[[field]])) {
+        note$meta[[field]] <- other$meta[[field]]
+      }
+    }
+    note$fields <- fields
+    note
   }
   live <- notes(file.path(files, "stmeta", paste0(basename(files), ".stmeta")))
   saved <- notes(file.path(dirs, "sidecar"))
@@ -373,6 +430,7 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
         size_bytes = as.numeric(meta$size_bytes %||% NA_real_),
         created_at = meta$created_at, sidecar_format = mode,
         save_number = NA_integer_, different = different,
+        fields = toString(note$fields),
         matches = .st_proof_string(meta$content_hash) &&
           identical(meta$created_at, current$meta$created_at) &&
           identical(meta$content_hash, current$meta$content_hash),
@@ -391,8 +449,10 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
   good <- versions[is.na(versions$reason)]
   uncertain <- empty[, .(file, reason)]
   different <- empty[, .(file, version_id)]
+  notes <- empty[, .(file, version_id, fields = reason)]
   if (nrow(good)) {
     different <- good[which(good$different), .(file, version_id)]
+    notes <- good[nzchar(good$fields), .(file, version_id, fields)]
     # A number counts only after the last unnumbered row of its file.
     setorderv(good, c("file", "matches", "exact", "version_id"))
     matches <- exact <- reason <- NULL
@@ -414,5 +474,5 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
     catalog$parents_index <- rbindlist(c(list(catalog$parents_index), links))
   }
   list(catalog = catalog, left_out = left_out, uncertain = uncertain,
-    parents_differ = different)
+    parents_differ = different, notes_differ = notes)
 }

@@ -194,13 +194,11 @@ test_that("only this store counts, including hidden and reserved folder names", 
   other <- file.path(root, "second")
   st_init(other, alias = "second", state_dir = ".internal", verbose = FALSE)
   st_save(2L, "other.rds", alias = "second", verbose = FALSE)
-  fs::dir_copy(other, file.path(root, "nested"))
-  fs::dir_create(file.path(root, "nested", ".stamp"))
   fs::dir_copy(file.path(root, "raw"), file.path(root, ".stamp", "raw"))
   fs::file_delete(.st_catalog_path())
   expect_warning(result <- st_rebuild_catalog(dry_run = FALSE), "left out")
   expect_identical(result$files, length(files))
-  expect_setequal(result$left_out$file, c("second", "nested"))
+  expect_identical(result$left_out$file, "second")
   expect_equal(lapply(files, st_versions), before)
 })
 
@@ -412,13 +410,17 @@ test_that("a root written with ~ keeps the same catalog", {
   expect_identical(nrow(result$left_out), 0L)
 })
 
-test_that("a folder left aside as another store is named", {
+test_that("a state folder of no registered store stops the repair", {
   root <- local_repair_store()
   st_save(1L, "sub/x.rds", verbose = FALSE)
   st_save(1L, "y.rds", verbose = FALSE)
   fs::dir_create(file.path(root, "sub", ".stamp"))
-  fs::dir_create(file.path(root, "empty", ".stamp"))
   fs::file_delete(.st_catalog_path())
+  expect_error(st_rebuild_catalog(dry_run = FALSE), "another store")
+  expect_false(file.exists(.st_catalog_path()))
+  # A registered store is named only when it holds versions.
+  st_init(file.path(root, "sub"), alias = "sub", verbose = FALSE)
+  st_init(file.path(root, "empty"), alias = "empty", verbose = FALSE)
   expect_warning(result <- st_rebuild_catalog(dry_run = FALSE), "left out")
   expect_identical(result$left_out$file, "sub")
   expect_match(result$left_out$reason, "another store")
@@ -604,6 +606,70 @@ test_that("a long note with an empty field is read whole", {
 test_that("a store below a folder called versions names no empty store", {
   root <- file.path(withr::local_tempdir(), "versions", "one")
   st_init(root, alias = "below", verbose = FALSE)
-  fs::dir_create(file.path(root, "empty", ".stamp"))
+  st_init(file.path(root, "empty"), alias = "empty", verbose = FALSE)
   expect_identical(nrow(.st_catalog_from_folders("below")$left_out), 0L)
+})
+
+test_that("no name or depth of a state folder lets another store in", {
+  root <- local_repair_store()
+  st_save(1L, "x.rds", verbose = FALSE)
+  fs::file_delete(.st_catalog_path())
+  made <- withr::local_tempdir()
+  # The parent of `.stamp` is not always the root of the store.
+  st_init(made, alias = "made", state_dir = "state/.stamp", verbose = FALSE)
+  st_save(2L, "inner.rds", alias = "made", verbose = FALSE)
+  inner <- file.path(root, "sub")
+  fs::dir_copy(made, inner)
+  expect_error(st_rebuild_catalog(dry_run = FALSE), "another store")
+  # The same without its catalog.
+  fs::file_delete(file.path(inner, "state/.stamp/catalog.qs2"))
+  expect_error(st_rebuild_catalog(dry_run = FALSE), "another store")
+  expect_false(file.exists(.st_catalog_path()))
+  st_init(inner, alias = "inner", state_dir = "state/.stamp", verbose = FALSE)
+  result <- .st_catalog_from_folders("default")
+  expect_identical(basename(result$catalog$artifacts$path), "x.rds")
+  expect_identical(result$left_out$file, "sub")
+})
+
+test_that("a user folder named like the state folder is an ordinary one", {
+  root <- withr::local_tempdir()
+  st_init(root, alias = "named", state_dir = "meta", verbose = FALSE)
+  st_save(1L, "sub/meta/x.rds", alias = "named", verbose = FALSE)
+  st_save(1L, "sub/y.rds", alias = "named", verbose = FALSE)
+  expect_identical(nrow(.st_catalog_from_folders("named")$catalog$versions), 2L)
+  # With the folders that st_init() makes, it is the state of a store.
+  fs::dir_create(file.path(root, "sub/meta", c("temp", "logs")))
+  expect_error(.st_catalog_from_folders("named"), "another store")
+})
+
+test_that("two copies of a note that disagree are compared and reported", {
+  local_repair_store(mode = "both")
+  first <- repair_save(1L, 1L)
+  repair_save(2L, 2L)
+  before <- .st_catalog_read()$versions
+  clean <- .st_catalog_from_folders("default")
+  expect_identical(nrow(clean$notes_differ), 0L)
+  note <- file.path(.st_version_dir("x.rds", first), "sidecar.json")
+  text <- readLines(note)
+  recovered <- function(from, to) {
+    writeLines(sub(from, to, text, fixed = TRUE), note)
+    expect_false(identical(readLines(note), text))
+    .st_catalog_from_folders("default")
+  }
+  row <- function(result) {
+    result$catalog$versions[result$catalog$versions$version_id == first]
+  }
+  # A lost field comes from the other copy.
+  result <- recovered("\"content_hash\"", "\"content_hasj\"")
+  expect_identical(row(result)$content_hash,
+    before$content_hash[before$version_id == first])
+  expect_identical(result$notes_differ$version_id, first)
+  expect_identical(result$notes_differ$fields, "content_hash")
+  # A changed one is named: nothing says which copy is right.
+  size <- before$size_bytes[before$version_id == first]
+  result <- recovered(paste0("\"size_bytes\": ", size),
+    paste0("\"size_bytes\": 9", size))
+  expect_identical(result$notes_differ$fields, "size_bytes")
+  fs::file_delete(.st_catalog_path())
+  expect_warning(st_rebuild_catalog(dry_run = FALSE), "notes")
 })

@@ -16,7 +16,7 @@ anything. Set to \code{FALSE} to write the catalog.}
 \value{
 Invisibly, a list with \code{written} (whether the catalog was written),
 counts of \code{files}, \code{versions} and \code{parents} (parent links), \code{store_id}
-(or \code{NULL}), \code{backup} (path or \code{NA}), and three data tables. File names
+(or \code{NULL}), \code{backup} (path or \code{NA}), and four data tables. File names
 are relative to the store.
 \itemize{
 \item \code{left_out} gives the file, version ID and reason for each omission. For
@@ -25,7 +25,10 @@ another store inside this one it gives the folder and no version ID.
 \item \code{parents_differ} gives the file and version ID when \code{parents.json}
 disagrees with the note or one of them is damaged. The repair uses
 \code{parents.json} unless it is missing or damaged. If both are damaged, it
-keeps the parents that can still be read.
+uses what can be read of \code{parents.json}, or of the note when nothing can.
+A parent that only the other list still has is then lost.
+\item \code{notes_differ} gives the file, the version ID and the names of the
+fields that differ between the two copies of a note.
 }
 }
 \description{
@@ -55,13 +58,20 @@ the latest by the clock. That happens when a clock moved back, but also
 when somebody put back an old note. A match gets save number 1. The next
 save gets 2, or 1 if there was no match.
 
-A folder inside the store that is the root of another alias, or has a folder
-called \code{.stamp} or like the state folder of this store, counts as another
-store. If it holds versions, \code{left_out} names it. A catalog in any other
-folder stops the repair until that store is registered with \code{\link[=st_init]{st_init()}}. A
-store that is not registered, has its own name for the state folder and
-lost its catalog cannot be recognized: register it first. Folders reached
-through a symbolic link are not read and not reported.
+Another store can be inside this one. When it is registered with
+\code{\link[=st_init]{st_init()}}, its files are left aside and \code{left_out} names its folder if it
+holds versions. When it is not, its catalog or its state folder stops the
+repair until it is registered with its own root. One case cannot be
+recognized: a store that is not registered, lost its catalog, and has a
+state folder with neither the usual name \code{.stamp} nor the name used by this
+store. Its files would enter this catalog, so register it first. Folders
+reached through a symbolic link are not read and not reported.
+
+With \code{st_opts(meta_format = "both")} each version has two copies of its note.
+The repair compares them. It takes a field that one copy lost from the
+other. When both have a value and they differ, it uses the JSON copy, as
+\code{\link[=st_read_sidecar]{st_read_sidecar()}} does for ordinary notes. With only one copy, a changed
+value that still makes sense cannot be noticed.
 
 Older positions depend on the clock. After a clock change, a request for
 the previous version may return a different save. Older releases of stamp
@@ -81,6 +91,7 @@ preview <- st_rebuild_catalog()
 preview$left_out
 preview$uncertain
 preview$parents_differ
+preview$notes_differ
 # After checking the preview and stopping other use of the store
 repair <- st_rebuild_catalog(dry_run = FALSE)
 repair$backup
