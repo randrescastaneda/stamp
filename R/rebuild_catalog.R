@@ -31,13 +31,18 @@
 #' when somebody put back an old note. A match gets save number 1. The next
 #' save gets 2, or 1 if there was no match.
 #'
-#' A folder inside the store that has a state folder, or is the root of
-#' another alias, counts as another store. If it holds versions, `left_out`
-#' names it. Folders reached through a symbolic link are not read.
+#' A folder inside the store that is the root of another alias, or has a folder
+#' called `.stamp` or like the state folder of this store, counts as another
+#' store. If it holds versions, `left_out` names it. A catalog in any other
+#' folder stops the repair until that store is registered with [st_init()]. A
+#' store that is not registered, has its own name for the state folder and
+#' lost its catalog cannot be recognized: register it first. Folders reached
+#' through a symbolic link are not read and not reported.
 #'
 #' Older positions depend on the clock. After a clock change, a request for
 #' the previous version may return a different save. Older releases of stamp
-#' use the clock for every position. Check the order before pruning, as
+#' use the clock for every position, although [st_catalog_query()] shows them
+#' the last save. Check the order before pruning, as
 #' [st_prune_versions()] could delete the wrong older version.
 #'
 #' When replacing a damaged catalog, stamp first copies it to
@@ -54,8 +59,9 @@
 #'     another store inside this one it gives the folder and no version ID.
 #'   * `uncertain` gives the file and reason when the newest save is uncertain.
 #'   * `parents_differ` gives the file and version ID when `parents.json`
-#'     disagrees with the note or is damaged. The repair uses `parents.json`
-#'     unless it is missing or damaged.
+#'     disagrees with the note or one of them is damaged. The repair uses
+#'     `parents.json` unless it is missing or damaged. If both are damaged, it
+#'     keeps the parents that can still be read.
 #' @examples
 #' \dontrun{
 #' preview <- st_rebuild_catalog()
@@ -76,6 +82,11 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
     cli::cli_abort("{.arg dry_run} must be TRUE or FALSE.")
   }
   .st_batch_refuse(alias = alias)
+  # Taking the lock creates folders: a drive that is away would look empty.
+  root <- .st_alias_get(alias)$root
+  if (!dir.exists(root)) {
+    cli::cli_abort("Cannot find the folder of the store, {.file {root}}.")
+  }
   path <- .st_catalog_path(alias)
   rebuild <- function() {
     present <- !.st_is_absent(path)
@@ -189,19 +200,27 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
   note
 }
 
-# The parents as the catalog records them, or NULL when an entry is damaged.
+# The parents as the catalog records them, and whether the list was whole. The
+# usual reader drops broken entries, so count them before.
 .st_recover_parents <- function(parents, meta, norm) {
-  parents <- .st_parents_normalize(parents)
-  for (i in seq_along(parents)) {
-    entry <- parents[[i]][c("path", "version_id")]
-    single <- vapply(entry, function(x) {
-      is.atomic(x) && length(x) == 1L && !is.na(x)
-    }, logical(1))
-    if (!all(single)) return(NULL)
-    parents[[i]] <- lapply(entry, as.character)
+  usable <- .st_parents_normalize(parents)
+  entries <- if (is.data.frame(parents)) {
+    nrow(parents)
+  } else if (is.list(parents) && !is.null(parents$path) &&
+             !is.null(parents$version_id)) {
+    1L
+  } else {
+    length(parents)
   }
-  meta$parents <- parents
-  .st_execution_parents(meta, norm)
+  usable <- lapply(usable, function(parent) parent[c("path", "version_id")])
+  single <- vapply(usable, function(parent) {
+    all(vapply(parent, function(x) {
+      is.atomic(x) && length(x) == 1L && !is.na(x)
+    }, logical(1)))
+  }, logical(1))
+  meta$parents <- lapply(usable[single], lapply, as.character)
+  list(parents = .st_execution_parents(meta, norm),
+    whole = sum(single) == entries)
 }
 
 # Use one inventory for live notes, version notes and all presence checks.
@@ -219,7 +238,8 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
   drop <- function(folder) {
     inside <- startsWith(.st_fold_path(paste0(paths, "/")),
       paste0(.st_fold_path(folder), "/"))
-    held <- any(grepl("/versions/", paths[inside], fixed = TRUE))
+    held <- any(grepl("/versions/", substring(paths[inside], nchar(prefix)),
+      ignore.case = TRUE))
     paths <<- paths[!inside]
     held
   }
@@ -232,15 +252,33 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
   others <- others[vapply(others, drop, logical(1))]
   others <- data.table(file = substring(others, nchar(prefix) + 1L),
     version_id = NA_character_, reason = "inside another store")
+  # Any other catalog belongs to a store whose root is not known: its state
+  # folder can have any name and depth. Taking its files into this store
+  # would let a pruning here delete them.
+  catalogs <- paths[.st_fold_path(basename(paths)) == "catalog.qs2" &
+    .st_fold_path(basename(dirname(paths))) != "catalog.qs2" &
+    !paths %in% dirname(paths)]
+  known <- file.path(expand(st_alias_list()$stamp_path), "catalog.qs2")
+  catalogs <- catalogs[!.st_fold_path(catalogs) %in% .st_fold_path(known)]
+  if (length(catalogs)) {
+    cli::cli_abort(c(
+      "There is another store inside this one, with its list in {.file {catalogs}}.",
+      "i" = "Register it first with {.fn st_init}, with its own alias, root and
+             {.arg state_dir}, so that its files are left aside. If it is only
+             a copy of a list, move it out of the store."
+    ))
+  }
   # One name can have capitals in one place and not in another. Return the
   # spelling of the drive, or NA when the file is absent.
   known <- .st_fold_path(paths)
   found <- function(path) paths[match(.st_fold_path(path), known)]
   catalog <- .st_catalog_empty()
   relative <- substring(paths, nchar(prefix) + 1L)
-  markers <- paths[grepl("/executions/[^/]+/COMMITTED$", relative)]
+  markers <- paths[grepl("/executions/[^/]+/COMMITTED$", relative,
+    ignore.case = TRUE)]
+  markers <- markers[!dir.exists(markers)]
   catalog$store_id <- .st_recover_store_id(markers)
-  dirs <- paths[grepl("/versions/[^/]+$", relative)]
+  dirs <- paths[grepl("/versions/[^/]+$", relative, ignore.case = TRUE)]
   # A version folder has something in it. A stray file has not.
   dirs <- dirs[dirs %in% dirname(paths) &
     is.na(found(file.path(dirs, "stmeta")))]
@@ -260,8 +298,16 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
     list(json = json, qs = qs,
       mode = fifelse(!is.na(json), fifelse(has_qs, "both", "json"), "qs2"))
   }
-  read <- function(notes, i) {
-    .st_recover_note(notes$json[i]) %||% .st_recover_note(notes$qs[i])
+  # The JSON note counts, unless only the qs2 one says when and where.
+  read <- function(notes, i, norm) {
+    usable <- function(note) {
+      .st_proof_string(note$meta$created_at) &&
+        .st_same_artifact_location(note$meta$path, norm)
+    }
+    json <- .st_recover_note(notes$json[i])
+    if (usable(json)) return(json)
+    qs <- .st_recover_note(notes$qs[i])
+    if (is.null(json) || usable(qs)) qs else json
   }
   live <- notes(file.path(files, "stmeta", paste0(basename(files), ".stmeta")))
   saved <- notes(file.path(dirs, "sidecar"))
@@ -275,9 +321,9 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
   for (group in split(seq_along(dirs), index)) {
     k <- index[group[1L]]
     norm <- norms[[k]]
-    current <- read(live, k)
+    current <- read(live, k, norm)
     for (i in group) {
-      note <- if (data[i]) read(saved, i)
+      note <- if (data[i]) read(saved, i, norm)
       meta <- note$meta
       reason <- if (!data[i]) {
         "missing data file"
@@ -295,14 +341,20 @@ st_rebuild_catalog <- function(alias = NULL, dry_run = TRUE) {
       rows[[i]] <- row
       if (!is.null(reason)) next
 
-      # One damaged list must not stop the store: use the other one.
+      # Use the other list when one is damaged. With both damaged, keep what
+      # can be read, as a save does with an incomplete list.
       original <- .st_recover_parents(meta$parents, meta, norm)
-      selected <- if (!is.na(parents[i])) {
-        written <- .st_recover_note(parents[i])
-        if (!is.null(written)) .st_recover_parents(written$meta, meta, norm)
-      } else original
-      different <- !identical(original, selected) || is.null(original)
-      selected <- selected %||% original
+      written <- original
+      if (!is.na(parents[i])) {
+        file <- .st_recover_note(parents[i])
+        written <- if (is.null(file)) {
+          list(parents = list(), whole = FALSE)
+        } else .st_recover_parents(file$meta, meta, norm)
+      }
+      different <- !original$whole || !identical(original, written)
+      use_note <- !written$whole &&
+        (original$whole || !length(written$parents))
+      selected <- if (use_note) original$parents else written$parents
       if (length(selected)) {
         links[[i]] <- list(
           parent_artifact_id = vapply(selected, function(p) {

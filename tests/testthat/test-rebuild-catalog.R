@@ -138,7 +138,8 @@ test_that("capital letters in the names on the drive do not matter", {
   st_init(other, alias = "second", verbose = FALSE)
   st_save(3L, "other.rds", alias = "second", verbose = FALSE)
   local_mocked_bindings(st_alias_list = function() {
-    data.table(alias = "second", root = tolower(other))
+    data.table(alias = "second", root = tolower(other),
+      stamp_path = tolower(file.path(other, ".stamp")))
   })
   # Windows records some names in lower case. The drive finds both.
   note <- .st_sidecar_path("x.rds")
@@ -360,7 +361,7 @@ test_that("a failed directory listing or note read stops before writing", {
     "cannot open|directory|read")
   expect_identical(readLines(path), "broken")
   fs::dir_delete(root)
-  expect_error(st_rebuild_catalog(), "ENOENT|no such file|cannot open")
+  expect_error(st_rebuild_catalog(), "folder of the store")
   expect_false(dir.exists(root))
 })
 
@@ -484,4 +485,125 @@ test_that("the live note must name the data, and stray files are ignored", {
     expect_identical(result$catalog$artifacts$latest_version_id, id)
     expect_identical(nrow(result$left_out), 0L)
   }
+})
+
+test_that("an unknown store inside this one stops the repair", {
+  root <- local_repair_store()
+  st_save(1L, "x.rds", verbose = FALSE)
+  # A file with the name of a catalog is an ordinary file.
+  st_save(1L, "raw/catalog.qs2", format = "rds", verbose = FALSE)
+  made <- withr::local_tempdir()
+  fs::file_delete(.st_catalog_path())
+  states <- c(one = "meta", two = "deep/meta", three = ".")
+  for (name in names(states)) {
+    st_init(file.path(made, name), alias = paste0("made-", name),
+      state_dir = states[[name]], verbose = FALSE)
+    st_save(2L, "inner.rds", alias = paste0("made-", name), verbose = FALSE)
+    inner <- file.path(root, "sub", name)
+    fs::dir_create(dirname(inner))
+    fs::dir_copy(file.path(made, name), inner)
+    expect_error(st_rebuild_catalog(dry_run = FALSE), "another store")
+    expect_false(file.exists(.st_catalog_path()))
+    st_init(inner, alias = name, state_dir = states[[name]], verbose = FALSE)
+    result <- .st_catalog_from_folders("default")
+    expect_setequal(basename(result$catalog$artifacts$path),
+      c("x.rds", "catalog.qs2"))
+    expect_true(paste0("sub/", name) %in% result$left_out$file)
+  }
+})
+
+test_that("capital letters in stamp's own folders do not matter", {
+  root <- local_repair_store()
+  before <- repair_save(1L, 1L)
+  repair_failure(root)
+  id <- .st_catalog_read()$store_id
+  skip_if_not(file.exists(toupper(.st_sidecar_path("x.rds"))),
+    "names on this drive differ by capital letters")
+  rename <- function(from, to) {
+    fs::file_move(from, paste0(from, ".temporary"))
+    fs::file_move(paste0(from, ".temporary"), file.path(dirname(from), to))
+  }
+  rename(dirname(.st_version_dir("x.rds", before)), "Versions")
+  rename(file.path(root, "out.rds", "executions"), "Executions")
+  result <- .st_catalog_from_folders("default")
+  expect_identical(result$catalog$versions$version_id, before)
+  expect_identical(result$catalog$store_id, id)
+})
+
+test_that("a missing store is not repaired into an empty one", {
+  root <- local_repair_store()
+  repair_save(1L, 1L)
+  fs::dir_delete(root)
+  expect_error(st_rebuild_catalog(dry_run = FALSE), "folder of the store")
+  expect_false(dir.exists(root))
+})
+
+test_that("a parent list that lost a field gives way to the note", {
+  local_repair_store()
+  parents <- lapply(c("a.rds", "b.rds"), function(file) {
+    st_save(file, file, verbose = FALSE)[c("path", "version_id")]
+  })
+  child <- st_save(3L, "c.rds", verbose = FALSE, parents = parents)
+  before <- .st_catalog_read()$parents_index
+  folder <- .st_version_dir("c.rds", child$version_id)
+  file <- file.path(folder, "parents.json")
+  damaged <- parents
+  damaged[[2L]]$version_id <- NULL
+  for (odd in list(damaged, damaged[2L], damaged[[2L]], "a.rds")) {
+    jsonlite::write_json(odd, file, auto_unbox = TRUE)
+    result <- .st_catalog_from_folders("default")
+    expect_identical(result$parents_differ$version_id, child$version_id)
+    expect_equal(result$catalog$parents_index, before)
+  }
+  # With both lists damaged, what can be read is kept and reported.
+  jsonlite::write_json(damaged, file, auto_unbox = TRUE)
+  note <- file.path(folder, "sidecar.json")
+  meta <- jsonlite::read_json(note)
+  meta$parents <- damaged
+  jsonlite::write_json(meta, note, auto_unbox = TRUE)
+  result <- .st_catalog_from_folders("default")
+  expect_identical(result$parents_differ$version_id, child$version_id)
+  expect_identical(result$catalog$parents_index$parent_version_id,
+    parents[[1L]]$version_id)
+})
+
+test_that("an empty JSON note gives way to a qs2 one", {
+  local_repair_store(mode = "both")
+  repair_save(1L, 2L)
+  last <- repair_save(2L, 1L)
+  before <- st_versions("x.rds")
+  writeLines("{}", file.path(.st_version_dir("x.rds", last), "sidecar.json"))
+  writeLines("{}", .st_sidecar_path("x.rds"))
+  result <- .st_catalog_from_folders("default")
+  expect_identical(nrow(result$left_out), 0L)
+  expect_identical(result$catalog$artifacts$latest_version_id, last)
+  expect_setequal(result$catalog$versions$version_id, before$version_id)
+})
+
+test_that("a folder called COMMITTED is not the mark of a record", {
+  local_repair_store()
+  st_save(1L, "d/executions/job/COMMITTED/x.rds", verbose = FALSE)
+  result <- .st_catalog_from_folders("default")
+  expect_identical(nrow(result$catalog$versions), 1L)
+  expect_null(result$catalog$store_id)
+})
+
+test_that("a long note with an empty field is read whole", {
+  local_repair_store()
+  id <- repair_save(1L, 1L)
+  note <- file.path(.st_version_dir("x.rds", id), "sidecar.json")
+  meta <- jsonlite::read_json(note)
+  meta$code_hash <- structure(list(), names = character())
+  meta$comment <- strrep("a", 200000L)
+  jsonlite::write_json(meta, note, auto_unbox = TRUE)
+  versions <- .st_catalog_from_folders("default")$catalog$versions
+  expect_identical(versions$version_id, id)
+  expect_identical(versions$code_hash, NA_character_)
+})
+
+test_that("a store below a folder called versions names no empty store", {
+  root <- file.path(withr::local_tempdir(), "versions", "one")
+  st_init(root, alias = "below", verbose = FALSE)
+  fs::dir_create(file.path(root, "empty", ".stamp"))
+  expect_identical(nrow(.st_catalog_from_folders("below")$left_out), 0L)
 })

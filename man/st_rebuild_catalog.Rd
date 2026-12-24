@@ -23,8 +23,9 @@ are relative to the store.
 another store inside this one it gives the folder and no version ID.
 \item \code{uncertain} gives the file and reason when the newest save is uncertain.
 \item \code{parents_differ} gives the file and version ID when \code{parents.json}
-disagrees with the note or is damaged. The repair uses \code{parents.json}
-unless it is missing or damaged.
+disagrees with the note or one of them is damaged. The repair uses
+\code{parents.json} unless it is missing or damaged. If both are damaged, it
+keeps the parents that can still be read.
 }
 }
 \description{
@@ -54,13 +55,18 @@ the latest by the clock. That happens when a clock moved back, but also
 when somebody put back an old note. A match gets save number 1. The next
 save gets 2, or 1 if there was no match.
 
-A folder inside the store that has a state folder, or is the root of
-another alias, counts as another store. If it holds versions, \code{left_out}
-names it. Folders reached through a symbolic link are not read.
+A folder inside the store that is the root of another alias, or has a folder
+called \code{.stamp} or like the state folder of this store, counts as another
+store. If it holds versions, \code{left_out} names it. A catalog in any other
+folder stops the repair until that store is registered with \code{\link[=st_init]{st_init()}}. A
+store that is not registered, has its own name for the state folder and
+lost its catalog cannot be recognized: register it first. Folders reached
+through a symbolic link are not read and not reported.
 
 Older positions depend on the clock. After a clock change, a request for
 the previous version may return a different save. Older releases of stamp
-use the clock for every position. Check the order before pruning, as
+use the clock for every position, although \code{\link[=st_catalog_query]{st_catalog_query()}} shows them
+the last save. Check the order before pruning, as
 \code{\link[=st_prune_versions]{st_prune_versions()}} could delete the wrong older version.
 
 When replacing a damaged catalog, stamp first copies it to
