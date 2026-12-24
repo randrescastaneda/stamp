@@ -1,0 +1,392 @@
+local_repair_store <- function(alias = "default", mode = "json",
+                               env = parent.frame()) {
+  root <- local_alias(alias, env)
+  local_st_opts(meta_format = mode, versioning = "content",
+    retain_versions = Inf, store_file_hash = TRUE, .local_envir = env)
+  .st_normalize_path(root)
+}
+
+repair_request <- function(root, file = "out.rds", parents = list()) {
+  calculation <- list(hash = "0123456789abcdef", algorithm = "siphash13",
+    schema = "v1")
+  list(schema = 1L, path = file.path(root, file), root = !length(parents),
+    parents = parents, required_components = "calculation",
+    components = list(calculation = calculation), semantic_schema = NULL,
+    semantic = list(), format = "rds")
+}
+
+repair_failure <- function(root, file = "out.rds", alias = "default") {
+  st_record_outcome(file, "failed", repair_request(root, file), alias = alias,
+    failure = list(class = "deterministic", message = "Invalid input"))
+}
+
+repair_save <- function(value, day, file = "x.rds") {
+  clock <- sprintf("2020-01-%02dT12:00:00.000000Z", day)
+  local_mocked_bindings(.st_now_utc = function() clock)
+  st_save(value, file, verbose = FALSE)$version_id
+}
+
+test_that("a moved store keeps its versions, dependencies and execution proof", {
+  root <- local_repair_store("home", "both")
+  input <- st_save(1L, "in.rds", alias = "home", verbose = FALSE)
+  request <- repair_request(root, parents = list(input[c("path", "version_id")]))
+  plan <- st_plan_rebuild(request$path, include_targets = TRUE,
+    requests = list(request))
+  made <- st_rebuild(plan,
+    rebuild_fun = function(path, parents) list(x = 2L, format = "rds"))
+  expect_identical(made$status, "built", info = made$msg)
+  moved <- withr::local_tempdir()
+  fs::dir_copy(root, moved, overwrite = TRUE)
+  st_init(moved, alias = "away", verbose = FALSE)
+  request <- repair_request(.st_normalize_path(moved), parents = list(list(
+    path = file.path(.st_normalize_path(moved), "in.rds"),
+    version_id = input$version_id
+  )))
+  answers <- function() {
+    list(versions = st_versions("out.rds", "away"),
+      latest = st_latest("out.rds", "away"),
+      value = st_load("out.rds", alias = "away", verbose = FALSE),
+      info = st_execution_info("out.rds", alias = "away"),
+      save = st_should_save("out.rds", 2L, alias = "away", request = request))
+  }
+  before <- answers()
+  expect_identical(before$info$state, "success")
+  expect_identical(before$save$decision, "skip")
+  child <- st_children("in.rds", alias = "home")
+  id <- .st_catalog_read("away")$store_id
+  writeLines("damage", .st_catalog_path("away"))
+  result <- st_rebuild_catalog("away", FALSE)
+  expect_identical(result$store_id, id)
+  expect_identical(c(result$files, result$versions, result$parents), c(2L, 2L, 1L))
+  expect_equal(answers(), before)
+  found <- st_children("in.rds", alias = "away")
+  expect_identical(found$child_version, child$child_version)
+  expect_identical(found$child_path, request$path)
+  next_record <- repair_failure(moved, alias = "away")
+  expect_identical(next_record$previous_id, before$info$receipt_id)
+  expect_identical(st_execution_info("out.rds", alias = "away")$state, "recorded")
+})
+
+test_that("preview writes nothing and a repair backs up the exact damaged bytes", {
+  root <- local_repair_store()
+  repair_save(1L, 1L)
+  path <- .st_catalog_path()
+  damage <- as.raw(c(0, 255, 1, 2))
+  writeBin(damage, path)
+  unlink(file.path(dirname(path), "catalog.lock"))
+  inventory <- function() tools::md5sum(list.files(root, all.files = TRUE,
+    recursive = TRUE, full.names = TRUE))
+  before <- inventory()
+  preview <- st_rebuild_catalog()
+  expect_false(preview$written)
+  expect_identical(preview$versions, 1L)
+  expect_true(is.na(preview$backup))
+  expect_identical(inventory(), before)
+  result <- st_rebuild_catalog(dry_run = FALSE)
+  expect_true(result$written)
+  expect_match(basename(result$backup), "^catalog[.]qs2[.]damaged-")
+  expect_identical(readBin(result$backup, "raw", 100L), damage)
+  expect_null(result$store_id)
+  expect_false("store_id" %in% names(.st_catalog_read()))
+  expect_identical(st_load("x.rds", verbose = FALSE), 1L)
+})
+
+test_that("a missing catalog can be restored but a readable one is protected", {
+  local_repair_store()
+  repair_save(1L, 2L)
+  repair_save(2L, 1L)
+  path <- .st_catalog_path()
+  before <- st_versions("x.rds")
+  original <- st_hash_file(path)
+  expect_error(st_rebuild_catalog(), "readable")
+  expect_error(st_rebuild_catalog(dry_run = FALSE), "readable")
+  expect_identical(st_hash_file(path), original)
+  fs::file_delete(path)
+  expect_error(st_rebuild_catalog("unknown", FALSE), "alias|Alias")
+  expect_false(file.exists(path))
+  result <- st_rebuild_catalog(dry_run = FALSE)
+  expect_true(is.na(result$backup))
+  expect_equal(st_versions("x.rds"), before)
+  expect_identical(st_latest("x.rds"), before$version_id[1L])
+  expect_identical(st_load("x.rds", verbose = FALSE), 2L)
+  latest <- repair_save(3L, 1L)
+  expect_identical(st_latest("x.rds"), latest)
+  expect_identical(.st_catalog_read()$versions$save_number, c(NA, 1L, 2L))
+})
+
+test_that("equal times and a new primary key still identify the last save", {
+  local_repair_store(mode = "qs2")
+  repair_save(data.frame(id = 1L), 1L)
+  last <- repair_save(data.frame(id = 2L), 1L)
+  before <- st_versions("x.rds")
+  suppressMessages(st_add_pk("x.rds", "id", validate = FALSE))
+  expect_identical(st_read_sidecar("x.rds")$pk$keys, "id")
+  fs::file_delete(.st_catalog_path())
+  result <- st_rebuild_catalog(dry_run = FALSE)
+  expect_identical(nrow(result$uncertain), 0L)
+  expect_equal(st_versions("x.rds"), before)
+  expect_identical(st_catalog_query()$version_id, last)
+})
+
+test_that("capital letters in the names on the drive do not matter", {
+  root <- local_repair_store()
+  repair_save(1L, 2L)
+  last <- repair_save(2L, 1L)
+  other <- file.path(root, "Second")
+  st_init(other, alias = "second", verbose = FALSE)
+  st_save(3L, "other.rds", alias = "second", verbose = FALSE)
+  local_mocked_bindings(st_alias_list = function() {
+    data.table(alias = "second", root = tolower(other))
+  })
+  # Windows records some names in lower case. The drive finds both.
+  note <- .st_sidecar_path("x.rds")
+  fs::file_move(note, paste0(note, ".temporary"))
+  fs::file_move(paste0(note, ".temporary"),
+    file.path(dirname(note), "X.RDS.stmeta.json"))
+  result <- .st_catalog_from_folders("default")
+  expect_identical(nrow(result$uncertain), 0L)
+  expect_identical(result$catalog$artifacts$latest_version_id, last)
+})
+
+test_that("equal content and time use exact notes before breaking ties by ID", {
+  local_repair_store()
+  last <- repair_save(1L, 1L)
+  original <- .st_version_dir("x.rds", last)
+  duplicate <- file.path(dirname(original), "zzz")
+  fs::dir_copy(original, duplicate)
+  note <- file.path(duplicate, "sidecar.json")
+  cat(" ", file = note, append = TRUE)
+  fs::file_delete(.st_catalog_path())
+  first <- st_rebuild_catalog(dry_run = FALSE)
+  expect_identical(nrow(first$uncertain), 0L)
+  expect_identical(st_latest("x.rds"), last)
+  fs::file_copy(file.path(original, "sidecar.json"), note, overwrite = TRUE)
+  fs::file_delete(.st_catalog_path())
+  expect_warning(result <- st_rebuild_catalog(dry_run = FALSE), "uncertain")
+  expect_identical(result$uncertain$file, "x.rds")
+  expect_identical(st_latest("x.rds"), "zzz")
+  expect_identical(.st_catalog_read()$versions$save_number, c(NA, 1L))
+})
+
+test_that("without a live note the clock decides until a new save", {
+  local_repair_store()
+  first <- repair_save(1L, 3L)
+  repair_save(2L, 2L)
+  fs::file_delete(c(.st_catalog_path(), .st_sidecar_path("x.rds")))
+  expect_warning(result <- st_rebuild_catalog(dry_run = FALSE), "uncertain")
+  expect_identical(result$uncertain$file, "x.rds")
+  expect_identical(st_latest("x.rds"), first)
+  last <- repair_save(3L, 1L)
+  expect_identical(st_latest("x.rds"), last)
+  expect_identical(.st_catalog_read()$versions$save_number, c(NA, NA, 1L))
+})
+
+test_that("only this store counts, including hidden and reserved folder names", {
+  root <- local_repair_store()
+  files <- c("raw/versions/part.rds", "raw/executions/ok.rds",
+    "raw/stmeta/ok.rds", ".hidden/sample.data")
+  for (file in files) st_save(1L, file, format = "rds", verbose = FALSE)
+  before <- lapply(files, st_versions)
+  other <- file.path(root, "second")
+  st_init(other, alias = "second", state_dir = ".internal", verbose = FALSE)
+  st_save(2L, "other.rds", alias = "second", verbose = FALSE)
+  fs::dir_copy(other, file.path(root, "nested"))
+  fs::dir_create(file.path(root, "nested", ".stamp"))
+  fs::dir_copy(file.path(root, "raw"), file.path(root, ".stamp", "raw"))
+  fs::file_delete(.st_catalog_path())
+  result <- st_rebuild_catalog(dry_run = FALSE)
+  expect_identical(result$files, length(files))
+  expect_identical(nrow(result$left_out), 0L)
+  expect_equal(lapply(files, st_versions), before)
+})
+
+test_that("incomplete copies and damaged or misplaced notes are reported", {
+  local_repair_store()
+  good <- repair_save(1L, 2L)
+  source <- .st_version_dir("x.rds", good)
+  cases <- c("crash", "missing", "unreadable", "no-time", "wrong-place")
+  for (id in cases) {
+    folder <- file.path(dirname(source), id)
+    fs::dir_copy(source, folder)
+    note <- file.path(folder, "sidecar.json")
+    switch(id,
+      crash = fs::file_move(file.path(folder, "artifact"),
+        file.path(folder, "artifact.tmp")),
+      missing = fs::file_delete(note),
+      unreadable = writeLines("{", note),
+      `no-time` = jsonlite::write_json(list(path = st_read_sidecar("x.rds")$path),
+        note, auto_unbox = TRUE),
+      `wrong-place` = jsonlite::write_json(list(path = "/other.rds",
+        created_at = "2020"), note, auto_unbox = TRUE)
+    )
+  }
+  fs::file_delete(.st_catalog_path())
+  expect_warning(result <- st_rebuild_catalog(dry_run = FALSE), "left out")
+  expect_setequal(result$left_out$version_id, cases)
+  expect_true(all(nzchar(result$left_out$reason)))
+  expect_identical(st_versions("x.rds")$version_id, good)
+  expect_true(all(dir.exists(file.path(dirname(source), cases))))
+})
+
+test_that("a missing parents file falls back to the note, a different one wins", {
+  local_repair_store()
+  a <- st_save(1L, "a.rds", verbose = FALSE)
+  b <- st_save(2L, "b.rds", verbose = FALSE)
+  child <- st_save(3L, "c.rds", verbose = FALSE,
+    parents = list(a[c("path", "version_id")]))
+  before <- st_children("a.rds")
+  folder <- .st_version_dir("c.rds", child$version_id)
+  fs::file_delete(c(file.path(folder, "parents.json"), .st_catalog_path()))
+  result <- st_rebuild_catalog(dry_run = FALSE)
+  expect_identical(result$parents, 1L)
+  expect_equal(st_children("a.rds"), before)
+  .st_version_write_parents(folder, list(b[c("path", "version_id")]))
+  fs::file_delete(.st_catalog_path())
+  expect_warning(result <- st_rebuild_catalog(dry_run = FALSE), "parents")
+  expect_identical(result$parents_differ$version_id, child$version_id)
+  expect_identical(nrow(st_children("a.rds")), 0L)
+  expect_identical(st_children("b.rds")$child_version, child$version_id)
+  writeLines("[{", file.path(folder, "parents.json"))
+  fs::file_delete(.st_catalog_path())
+  expect_warning(result <- st_rebuild_catalog(dry_run = FALSE), "parents")
+  expect_identical(result$parents_differ$version_id, child$version_id)
+  expect_equal(st_children("a.rds"), before)
+})
+
+test_that("damage to data does not silently promote an older version", {
+  root <- local_repair_store()
+  repair_save(1L, 1L)
+  request <- repair_request(root, "x.rds")
+  saved <- st_save(2L, "x.rds", request = request, verbose = FALSE)
+  .st_execution_success("x.rds", request, saved)
+  expect_identical(st_execution_info("x.rds")$state, "success")
+  before <- st_versions("x.rds")
+  writeLines("damage", file.path(.st_version_dir("x.rds", saved$version_id),
+    "artifact"))
+  fs::file_delete(.st_catalog_path())
+  st_rebuild_catalog(dry_run = FALSE)
+  expect_equal(st_versions("x.rds"), before)
+  expect_identical(st_execution_info("x.rds")$state, "invalid")
+})
+
+test_that("a record without a version supplies the ID, pending records do not", {
+  root <- local_repair_store()
+  repair_failure(root)
+  id <- .st_catalog_read()$store_id
+  before <- st_execution_info("out.rds")
+  pending <- file.path(root, "out.rds", "executions", "pending")
+  fs::dir_create(pending)
+  writeLines("broken", file.path(pending, "receipt.json"))
+  fs::file_delete(.st_catalog_path())
+  result <- st_rebuild_catalog(dry_run = FALSE)
+  expect_identical(result$files, 0L)
+  expect_identical(result$store_id, id)
+  expect_identical(st_execution_info("out.rds"), before)
+})
+
+test_that("conflicting records and bad checksums block a repair", {
+  root <- local_repair_store()
+  repair_failure(root)
+  other <- local_alias("other")
+  repair_failure(other, "second.rds", "other")
+  folder <- file.path(root, "second.rds")
+  fs::dir_copy(file.path(other, "second.rds"), folder)
+  fs::file_delete(.st_catalog_path())
+  expect_error(st_rebuild_catalog(dry_run = FALSE), "store ID")
+  marker <- fs::dir_ls(folder, recurse = TRUE, regexp = "/COMMITTED$")
+  writeLines("wrong", marker)
+  expect_error(st_rebuild_catalog(dry_run = FALSE), "checksum")
+  expect_false(file.exists(.st_catalog_path()))
+})
+
+test_that("a batch blocks repair before its catalog exists", {
+  local_repair_store()
+  st_batch_start("default")
+  repair_save(1L, 1L)
+  expect_error(st_rebuild_catalog(dry_run = FALSE), "batch")
+  expect_false(file.exists(.st_catalog_path()))
+  expect_identical(st_batch_finish(), 1L)
+})
+
+test_that("a temporary read failure cannot replace a good catalog", {
+  local_repair_store()
+  repair_save(1L, 2L)
+  repair_save(2L, 1L)
+  path <- .st_catalog_path()
+  before <- st_hash_file(path)
+  files <- list.files(dirname(path))
+  read <- .st_read_qs2
+  first <- TRUE
+  local_mocked_bindings(.st_read_qs2 = function(...) {
+    if (first) {
+      first <<- FALSE
+      stop("drive fault")
+    }
+    read(...)
+  })
+  expect_error(st_rebuild_catalog(dry_run = FALSE), "drive")
+  expect_false(first)
+  expect_identical(list.files(dirname(path)), files)
+  expect_identical(st_hash_file(path), before)
+  expect_identical(.st_catalog_read()$versions$save_number, 1:2)
+})
+
+test_that("a failed write leaves the damaged catalog in place", {
+  local_repair_store()
+  repair_save(1L, 1L)
+  path <- .st_catalog_path()
+  writeLines("broken", path)
+  local_mocked_bindings(.st_write_qs2 = function(...) {
+    expect_identical(readLines(path), "broken")
+    stop("write fault")
+  })
+  expect_error(st_rebuild_catalog(dry_run = FALSE), "write fault")
+  expect_identical(readLines(path), "broken")
+})
+
+test_that("a failed directory listing or note read stops before writing", {
+  root <- local_repair_store()
+  id <- repair_save(1L, 1L)
+  path <- .st_catalog_path()
+  writeLines("broken", path)
+  note <- file.path(.st_version_dir("x.rds", id), "sidecar.json")
+  # Opening a directory as a note fails even when running as an administrator.
+  fs::file_delete(note)
+  fs::dir_create(note)
+  expect_error(suppressWarnings(st_rebuild_catalog(dry_run = FALSE)),
+    "cannot open|directory|read")
+  expect_identical(readLines(path), "broken")
+  fs::dir_delete(root)
+  expect_error(st_rebuild_catalog(), "ENOENT|no such file|cannot open")
+  expect_false(dir.exists(root))
+})
+
+test_that("modern notes keep their required formats after losing one copy", {
+  root <- local_repair_store(mode = "both")
+  request <- repair_request(root)
+  saved <- st_save(1L, "out.rds", request = request, verbose = FALSE)
+  before <- st_versions("out.rds")
+  folder <- .st_version_dir("out.rds", saved$version_id)
+  fs::file_delete(file.path(folder, "sidecar.qs2"))
+  fs::file_delete(.st_catalog_path())
+  st_rebuild_catalog(dry_run = FALSE)
+  expect_equal(st_versions("out.rds"), before)
+  expect_error(st_read_sidecar("out.rds", version_id = saved$version_id),
+    "unavailable")
+})
+
+test_that("building from folders ignores a readable catalog and writes nothing", {
+  root <- local_repair_store()
+  one <- repair_save(1L, 3L)
+  two <- repair_save(2L, 2L)
+  three <- repair_save(3L, 1L)
+  path <- .st_catalog_path()
+  before <- st_hash_file(path)
+  local_mocked_bindings(.st_catalog_read_disk = function(...) stop("read"))
+  result <- .st_catalog_from_folders("default")
+  expect_identical(result$catalog$artifacts$latest_version_id, three)
+  expect_identical(.st_versions("x.rds", "default", result$catalog)$version_id,
+    c(three, one, two))
+  expect_identical(st_hash_file(path), before)
+  expect_identical(nrow(result$uncertain), 0L)
+})

@@ -60,6 +60,7 @@ reference:
       - st_prune_versions
       - st_batch_start
       - st_rebuild
+      - st_rebuild_catalog
       - st_plan_rebuild
       - st_execution_info
       - st_record_outcome

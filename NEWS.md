@@ -1,5 +1,8 @@
 # stamp (development version)
 
+* `st_rebuild_catalog()` can restore a missing or damaged list of files and
+  versions from the saved folders. It previews the repair by default and
+  reports any files whose newest version is uncertain.
 * Stamp records save order for each file, so tied or backward clocks no
   longer confuse new saves. Pruning keeps the newest version even outside
   the requested time window. Older, unnumbered saves still use their dates.
