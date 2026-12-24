@@ -3,10 +3,6 @@
 * `st_rebuild_catalog()` can restore a missing or damaged list of files and
   versions from the saved folders. It previews the repair by default and
   reports any files whose newest version is uncertain.
-* `st_save()` writes the full address of each parent. A relative address in
-  `parents` now counts from the root of the store, as it does for `file` and
-  in requests. Before, it counted from the working folder, so the link could
-  name another file or none.
 * Stamp records save order for each file, so tied or backward clocks no
   longer confuse new saves. Pruning keeps the newest version even outside
   the requested time window. Older, unnumbered saves still use their dates.

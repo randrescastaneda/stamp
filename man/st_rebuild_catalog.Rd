@@ -26,7 +26,7 @@ A file whose versions are all gone has no version ID and the reason
 \verb{no saved versions}. \code{\link[=st_load]{st_load()}} can still read its current data.
 \item \code{uncertain} gives the file and reason when the newest save is uncertain.
 \item \code{parents_differ} gives the file and version ID when \code{parents.json}
-disagrees with the note or one of them is damaged. The repair uses
+disagrees with the note, or one of them is damaged or missing. The repair uses
 \code{parents.json} unless it is missing or damaged. If both are damaged, it
 uses what can be read of \code{parents.json}, or of the note when nothing can.
 A parent that only the other list still has is then lost. It also names
@@ -130,8 +130,11 @@ still has that version, it confirms the file or corrects it.
 \itemize{
 \item The address and the version ID point to different files. The version ID
 counts.
-\item The address is relative and that version is gone. Older releases could save
-such an address. It then counts from the root of the store.
+\item The address is relative and that version is gone. It then counts from the
+root of the store.
+\item The address starts with \code{~} and that of the store in a note does not, or
+the reverse, and the version is gone or the store has moved. \code{~} may have
+been the home folder of another person or computer.
 \item The address of the store in the note is not confirmed by another note, or
 the current note of the same save has another, and no parent is below it.
 The version ID counts, then an address that other notes record. When both
@@ -142,8 +145,9 @@ the store that the parent is in. The parent stays outside.
 }
 
 Any other parent outside the store is not named. The repair writes only the
-catalog. In a store that moved, \code{\link[=st_is_stale]{st_is_stale()}} and plans without requests
-still read the old addresses in the notes, with or without a repair.
+catalog. \code{\link[=st_is_stale]{st_is_stale()}} and plans without requests read \code{parents.json}
+itself: they do not see the parents of a version that lost it, and in a store
+that moved they still use the old addresses, with or without a repair.
 }
 
 \examples{

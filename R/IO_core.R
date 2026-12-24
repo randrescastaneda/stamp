@@ -222,9 +222,7 @@ print.st_path <- function(x, ...) {
 #'   match the request exactly; other descriptive fields do not affect equality.
 #' @param code Optional function/expression/character whose hash is stored as `code_hash`.
 #' @param parents Optional list of parent descriptors:
-#'   `list(list(path = "<path>", version_id = "<id>"), ...)`. A relative path
-#'   counts from the root of the store, as for `file`. The full address is
-#'   saved.
+#'   `list(list(path = "<path>", version_id = "<id>"), ...)`.
 #' @param code_label Optional short label/description of the producing code (for humans).
 #' @param pk optional character vector of primary-key columns (for tables)
 #' @param domain optional character scalar or vector label(s) for the dataset
@@ -328,7 +326,6 @@ st_save <- function(
     format <- inputs$format
     if (!is.null(request)) parents <- request$parents
   }
-  parents <- .st_parents_full_paths(parents, versioning_alias)
 
   # Primary-key handling for tabular objects
   if (!is.null(pk)) {

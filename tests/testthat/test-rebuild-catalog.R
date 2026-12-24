@@ -245,8 +245,9 @@ test_that("a missing parents file falls back to the note, a different one wins",
   before <- st_children("a.rds")
   folder <- .st_version_dir("c.rds", child$version_id)
   fs::file_delete(c(file.path(folder, "parents.json"), .st_catalog_path()))
-  result <- st_rebuild_catalog(dry_run = FALSE)
+  expect_warning(result <- st_rebuild_catalog(dry_run = FALSE), "parents")
   expect_identical(result$parents, 1L)
+  expect_identical(result$parents_differ$version_id, child$version_id)
   expect_equal(st_children("a.rds"), before)
   .st_version_write_parents(folder, list(b[c("path", "version_id")]))
   fs::file_delete(.st_catalog_path())
@@ -1083,7 +1084,7 @@ repair_moved_store <- function(name, env = parent.frame()) {
     live = file.path(folder, "stmeta", "c.rds.stmeta.json"))
 }
 
-# Give the parents of a version another address, as older saves could.
+# Give the parents of a version another address.
 retype_parents <- function(store, path) {
   parent <- list(path = path, version_id = store$parent$version_id)
   jsonlite::write_json(list(parent), store$list, auto_unbox = TRUE)
@@ -1099,34 +1100,6 @@ damage_address <- function(note, to = NULL) {
   text[at] <- sub(path, to %||% sub("^/.", "/~", path), text[at], fixed = TRUE)
   writeLines(text, note)
 }
-
-test_that("a save writes the full address of a parent", {
-  root <- local_repair_store()
-  id <- st_save(1L, "sub/a.rds", verbose = FALSE)$version_id
-  st_save(1L, "a.rds", verbose = FALSE)
-  address <- file.path(root, "sub/a.rds")
-  withr::local_dir(withr::local_tempdir())
-  typed <- c("sub/a.rds", "./sub//a.rds", address,
-    file.path(root, "/sub/../sub/a.rds"))
-  for (path in typed) {
-    parent <- list(path = path, version_id = id)
-    for (parents in list(list(parent), list(input = parent), parent,
-                         as.data.frame(parent))) {
-      child <- st_save(rnorm(1L), "c.rds", verbose = FALSE, parents = parents)
-      folder <- .st_version_dir("c.rds", child$version_id)
-      written <- .st_version_read_parents(folder)[[1L]]
-      expect_identical(written$path, address)
-      expect_identical(written$version_id, id)
-    }
-  }
-  expect_identical(nrow(st_children("sub/a.rds")), 16L)
-  expect_identical(nrow(st_children("a.rds")), 0L)
-  before <- .st_catalog_read()$parents_index
-  result <- .st_catalog_from_folders("default")
-  expect_equal(result$catalog$parents_index[order(child_version_id)],
-    before[order(child_version_id)], ignore_attr = TRUE)
-  expect_identical(nrow(result$parents_differ), 0L)
-})
 
 test_that("the working folder does not decide who a parent is", {
   store <- repair_moved_store("short")
@@ -1202,14 +1175,15 @@ test_that("a note that names the present address by accident is seen", {
   expect_identical(result$parents_differ$version_id, store$version)
 })
 
-test_that("every way to write an address names the same parent", {
-  home <- as.character(fs::path_real(withr::local_tempdir()))
-  withr::local_envvar(HOME = home, R_FS_HOME = home)
+test_that("every way to write an address names the same parent or a doubt", {
+  homes <- file.path(fs::path_real(withr::local_tempdir()), c("one", "two"))
+  fs::dir_create(homes)
+  withr::local_envvar(HOME = homes[1L], R_FS_HOME = homes[1L])
   withr::local_dir(withr::local_tempdir())
   local_stamp_state()
   local_st_opts(meta_format = "json", versioning = "content",
     retain_versions = Inf)
-  for (start in c("~", home)) {
+  for (start in c("~", homes[1L])) {
     alias <- if (start == "~") "short" else "full"
     root <- file.path(start, alias)
     st_init(root, alias = alias, verbose = FALSE)
@@ -1218,49 +1192,40 @@ test_that("every way to write an address names the same parent", {
     }
     first <- save(1L, "sub/a.rds")
     save(1L, "a.rds")
-    typed <- file.path(c("~", home, "~/", paste0(home, "/."), "~", home),
-      alias, c(rep("sub/a.rds", 4L), rep("b/../sub//a.rds", 2L)))
-    typed <- c(typed, "sub/a.rds", "./sub/a.rds")
+    typed <- c(outer(c("sub/a.rds", "/sub//a.rds", "b/../sub/a.rds"),
+      c("~", homes[1L]), function(file, home) file.path(home, alias, file)),
+      "sub/a.rds", "./sub/a.rds")
     files <- sprintf("child-%d.rds", seq_along(typed))
     for (i in seq_along(typed)) {
       save(i, files[i],
         parents = list(list(path = typed[i], version_id = first)))
     }
-    children <- function() basename(st_children("sub/a.rds", alias = alias)$child_path)
-    expect_setequal(children(), files)
-    before <- .st_catalog_read(alias)$parents_index
-    check <- function() {
+    check <- function(alias, doubt) {
       result <- .st_catalog_from_folders(alias)
-      expect_equal(result$catalog$parents_index[order(child_version_id)],
-        before[order(child_version_id)], ignore_attr = TRUE)
-      expect_identical(nrow(result$parents_differ), 0L)
+      expect_identical(unique(result$catalog$parents_index$parent_artifact_id),
+        secretbase::siphash13("sub/a.rds"))
+      expect_setequal(result$parents_differ$file, doubt)
     }
-    check()
-    writeLines("damage", fs::path_expand(.st_catalog_path(alias)))
-    st_rebuild_catalog(alias, FALSE)
-    expect_setequal(children(), files)
-    # The next version of the parent makes every child old.
+    check(alias, character())
+    # Without the version of the parent only the address can place it.
     save(2L, "sub/a.rds")
-    plan <- st_plan_rebuild(file.path(root, "sub/a.rds"))
-    expect_setequal(basename(plan$path), files)
-    stale <- vapply(file.path(root, files), st_is_stale, logical(1),
-      alias = alias)
-    expect_true(all(stale))
-    # Older releases kept the address as it was typed.
-    for (i in seq_along(typed)) {
-      folder <- .st_version_dir(files[i], st_latest(files[i], alias), alias)
-      retype_parents(list(parent = list(version_id = first),
-        list = fs::path_expand(file.path(folder, "parents.json")),
-        note = fs::path_expand(file.path(folder, "sidecar.json"))), typed[i])
-    }
-    check()
+    fs::dir_delete(fs::path_expand(
+      file.path(root, "sub/a.rds/versions", first)))
+    relative <- files[7:8]
+    check(alias, c(relative, if (start != "~") files[1:3]))
+    # In another home folder, `~` and the old home are two addresses.
+    fs::file_move(file.path(homes[1L], alias), file.path(homes[2L], alias))
+    withr::with_envvar(c(HOME = homes[2L], R_FS_HOME = homes[2L]), {
+      moved <- paste0(alias, "-moved")
+      st_init(file.path(homes[2L], alias), alias = moved, verbose = FALSE)
+      result <- .st_catalog_from_folders(moved)
+      expect_setequal(result$parents_differ$file,
+        c(relative, if (start == "~") files[4:6] else files[1:3]))
+      sure <- result$catalog$parents_index[
+        !child_version_id %in% result$parents_differ$version_id]
+      expect_identical(unique(sure$parent_artifact_id),
+        secretbase::siphash13("sub/a.rds"))
+      expect_identical(nrow(sure), 3L)
+    })
   }
-  # A parent in another store keeps the form of that store.
-  other <- st_save(3L, "a.rds", alias = "short", verbose = FALSE)
-  st_save(4L, "far.rds", alias = "full", verbose = FALSE,
-    parents = list(list(path = "~/short/a.rds", version_id = other$version_id)))
-  far <- file.path(home, "full/far.rds")
-  expect_false(st_is_stale(far, alias = "full"))
-  st_save(5L, "a.rds", alias = "short", verbose = FALSE)
-  expect_true(st_is_stale(far, alias = "full"))
 })
