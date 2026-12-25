@@ -139,8 +139,18 @@
   places <- unique(c(named, places))
   places <- places[tolower(places) != tolower(rel_path) &
                      !startsWith(places, "/")]
+  # A link in the store can lead back to this folder. That is one folder with
+  # two addresses, not another folder.
+  own <- paste0(.st_root_dir(norm$alias), "/", rel_path, "/versions")
+  same_folder <- function(place) {
+    if (.st_is_absent(own)) return(FALSE)
+    real <- fs::path_real(c(
+      own, paste0(.st_root_dir(norm$alias), "/", place, "/versions")
+    ))
+    identical(.st_fold_path(real[[1L]]), .st_fold_path(real[[2L]]))
+  }
   for (place in places) {
-    if (holds(place)) return(place)
+    if (holds(place) && !same_folder(place)) return(place)
   }
   return(NA_character_)
 }

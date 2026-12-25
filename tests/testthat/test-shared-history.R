@@ -428,3 +428,27 @@ test_that("an earlier address too long for this drive holds no history", {
     expect_length(saved$version_id, 1L)
   }
 })
+
+test_that("a link to the same folder is not another folder", {
+  skip_on_os("windows")
+  for (copied in c(FALSE, TRUE)) {
+    # Older rows of a moved store, and a link in the store to the same folder.
+    store <- history_store(older = TRUE)
+    moved <- file.path(dirname(store$root), "moved")
+    fs::file_move(store$root, moved)
+    st_init(moved, verbose = FALSE)
+    dir.create(file.path(moved, "store"))
+    expect_true(file.symlink(file.path(moved, "sub"),
+                             file.path(moved, "store", "sub")))
+    if (copied) {
+      fs::dir_copy(file.path(moved, "sub/x.rds"), file.path(moved, "x.rds"))
+      expect_error(st_save(3L, "sub/x.rds"), class = "stamp_shared_history")
+      next
+    }
+    expect_identical(st_save(2L, "sub/x.rds")$version_id, store$ids[1])
+    saved <- st_save(3L, "sub/x.rds")
+    expect_length(saved$version_id, 1L)
+    expect_identical(st_versions("sub/x.rds")$version_id,
+                     c(saved$version_id, store$ids))
+  }
+})
