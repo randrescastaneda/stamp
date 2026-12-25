@@ -294,6 +294,7 @@ test_that("an ordinary file called versions holds no history", {
   dir.create(file.path(moved, "data.rds"))
   writeLines("report", file.path(moved, "data.rds", "versions"))
   saved <- st_save(3L, "sub/data.rds")
+  expect_length(saved$version_id, 1L)
   expect_identical(st_versions("sub/data.rds")$version_id,
                    c(saved$version_id, store$ids))
 })
@@ -308,4 +309,37 @@ test_that("a row that names no newest version can still be saved", {
     expect_length(saved$version_id, 1L)
     expect_true(saved$version_id %in% st_versions("sub/x.rds")$version_id)
   }
+})
+
+test_that("a drive that gives no answer does not lose a failure record", {
+  store <- history_store()
+  plan <- history_plan(store$original)
+  build <- function(...) {
+    rlang::abort("bad input", class = "stamp_deterministic_failure")
+  }
+  result <- with_mocked_bindings(
+    st_rebuild(plan, build),
+    .st_history_elsewhere = function(...) stop("drive unavailable")
+  )
+  expect_identical(result$status, "failed")
+  expect_false(is.na(result$outcome_id))
+  expect_identical(history_plan(store$original)$decision, "blocked")
+})
+
+test_that("one missed look at the newest version does not fail a save", {
+  store <- history_store()
+  absent <- .st_is_absent
+  missed <- 0L
+  local_mocked_bindings(.st_is_absent = function(path) {
+    if (missed == 0L && basename(dirname(path)) == "versions") {
+      missed <<- 1L
+      stop("drive missed one look")
+    }
+    absent(path)
+  })
+  saved <- st_save(3L, "sub/x.rds")
+  expect_identical(missed, 1L)
+  expect_length(saved$version_id, 1L)
+  expect_identical(st_versions("sub/x.rds")$version_id,
+                   c(saved$version_id, store$ids))
 })

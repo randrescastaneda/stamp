@@ -119,14 +119,13 @@
     any(basename(found) %in% known)
   }
   if (owner) {
-    # The newest version is enough, and quicker than the whole list. A damaged
-    # row may not name it.
-    named_latest <- !is.na(latest) && nzchar(latest)
-    if (named_latest &&
-        !.st_is_absent(.st_version_dir(rel_path, latest, norm$alias))) {
-      return(NA_character_)
-    }
-    if (holds(rel_path)) return(NA_character_)
+    # The newest version is enough, and quicker than the whole list. When the
+    # row does not name it, or the drive does not show it, the list decides.
+    newest_here <- !is.na(latest) && nzchar(latest) && tryCatch(
+      !.st_is_absent(.st_version_dir(rel_path, latest, norm$alias)),
+      error = function(e) FALSE
+    )
+    if (newest_here || holds(rel_path)) return(NA_character_)
   }
 
   # Check the named place first, then possible destinations of a move.
@@ -141,7 +140,7 @@
   place <- .st_history_elsewhere(norm, catalog)
   if (is.na(place)) return(invisible(NULL))
   cli::cli_abort(c(
-    "{.file {norm$rel_path}} leads to the history of {.file {place}}; nothing was changed.",
+    "{.file {norm$rel_path}} was not changed: it leads to the history of {.file {place}}.",
     "i" = "A folder of this store was copied or moved by hand, and two files would mix.",
     "i" = "Save under another name. If one folder is a copy, you can also move it out of the store."
   ), class = "stamp_shared_history")
