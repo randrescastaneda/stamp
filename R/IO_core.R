@@ -188,6 +188,8 @@ print.st_path <- function(x, ...) {
 #' from primary-key annotations, column names or sorted rows. Key-only changes
 #' can create a metadata version even when the content hash is unchanged.
 #' Legacy snapshots without a descriptor cannot recover a lost key.
+#' If a copied or moved folder leads to another file's history, the save
+#' stops before writing, even when the contents are unchanged.
 #'
 #' The limited pilot `st_opts(reference_copy_on_save = TRUE)` copies a root
 #' environment once before metadata capture, sanitization, and the existing
@@ -375,6 +377,27 @@ st_save <- function(
 
   # Only this store's batch promises one writer per file.
   in_batch <- !is.null(.st_batch_catalog(.st_catalog_path(versioning_alias)))
+
+  # Check before creating a folder or skipping an unchanged save. A shared
+  # history always stops the save. Drive errors follow the usual save policy.
+  refusal <- tryCatch({
+    .st_refuse_shared_history(norm, .st_catalog_read(alias = versioning_alias))
+    NULL
+  }, error = function(e) e)
+  if (!is.null(refusal)) {
+    if (modern || inherits(refusal, "stamp_shared_history")) stop(refusal)
+    if (isTRUE(verbose)) {
+      cli::cli_warn(c(
+        "x" = "Save failed for {.file {logical_path}}: {conditionMessage(refusal)}"
+      ))
+    }
+    return(invisible(list(
+      path = logical_path,
+      metadata = NULL,
+      version_id = NULL,
+      error = conditionMessage(refusal)
+    )))
+  }
 
   # Ensure storage directory exists (idempotent)
   .st_dir_create(fs::path_dir(storage_path))

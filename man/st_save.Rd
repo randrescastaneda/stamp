@@ -103,6 +103,8 @@ hash or sanitized payload. Unkeyed inputs stay unkeyed; keys are never inferred
 from primary-key annotations, column names or sorted rows. Key-only changes
 can create a metadata version even when the content hash is unchanged.
 Legacy snapshots without a descriptor cannot recover a lost key.
+If a copied or moved folder leads to another file's history, the save
+stops before writing, even when the contents are unchanged.
 }
 \details{
 The limited pilot \code{st_opts(reference_copy_on_save = TRUE)} copies a root

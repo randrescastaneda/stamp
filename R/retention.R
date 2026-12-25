@@ -4,6 +4,8 @@
 #'
 #' Finish any open [batch][st_batch_start()] for the store before pruning.
 #' A preview (`dry_run = TRUE`) is allowed during the batch.
+#' When `path` names a copied or moved folder that leads to another file's
+#' history, pruning stops before deleting any versions.
 #'
 #' @param path Optional character vector of artifact logical paths to restrict pruning.
 #'   If NULL (default), applies the policy to all artifacts in the catalog.
@@ -93,6 +95,11 @@ st_prune_versions <- function(
   dry_run = TRUE,
   alias = NULL
 ) {
+  .st_prune(path, policy, dry_run, alias)
+}
+
+# `own`: the save that calls this has already shown that the history is its own.
+.st_prune <- function(path, policy, dry_run, alias, own = FALSE) {
   stopifnot(is.logical(dry_run), length(dry_run) == 1L, !is.na(dry_run))
 
   if (!dry_run) .st_batch_refuse(path, alias)
@@ -128,6 +135,10 @@ st_prune_versions <- function(
     protected_pins <- .st_execution_protected(alias)
     cat <- .st_catalog_read(alias) # already data.table invariant
     catalog_all <- cat
+    # Check every requested path before selecting any versions for deletion.
+    if (!own && !is.null(path)) {
+      for (one in norm) .st_refuse_shared_history(one, cat)
+    }
 
     # Schema guards
     req_art <- c(
@@ -461,12 +472,13 @@ st_prune_versions <- function(
   if (identical(pol$kind, "all")) {
     return(invisible(NULL)) # keep-everything → no-op
   }
-  # Apply to just this artifact; st_prune_versions will also normalize internally
-  st_prune_versions(
+  # The save already checked this file before writing it.
+  .st_prune(
     path = artifact_path,
     policy = pol_raw,
     dry_run = FALSE,
-    alias = alias
+    alias = alias,
+    own = TRUE
   )
   invisible(NULL)
 }

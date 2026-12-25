@@ -32,6 +32,8 @@ cases return an empty data.frame without columns.
 \description{
 Finish any open \link[=st_batch_start]{batch} for the store before pruning.
 A preview (\code{dry_run = TRUE}) is allowed during the batch.
+When \code{path} names a copied or moved folder that leads to another file's
+history, pruning stops before deleting any versions.
 }
 \details{
 \strong{Retention policy semantics}

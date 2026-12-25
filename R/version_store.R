@@ -82,6 +82,62 @@
   return(NA_character_)
 }
 
+# Reads can follow a history to a copied folder or an old store address.
+# Before writing, look for a different folder that holds that history.
+# The identifier names the owner within the store. For older identifiers
+# only the recorded address is available. If the owner has no versions
+# left, the file or the store may have moved.
+.st_history_elsewhere <- function(norm, catalog) {
+  rel_path <- .st_artifact_rel_path(norm$logical_path, alias = norm$alias)
+  if (is.na(rel_path) || !NROW(catalog$artifacts)) return(NA_character_)
+  id <- .st_artifact_id(norm$logical_path, alias = norm$alias, catalog = catalog)
+  row <- match(id, catalog$artifacts$artifact_id)
+  if (is.na(row)) return(NA_character_)
+
+  path <- as.character(catalog$artifacts$path[[row]])
+  path <- gsub("\\", "/", path, fixed = TRUE)
+  places <- substring(path, gregexpr("/", path, fixed = TRUE)[[1L]] + 1L)
+  hashes <- vapply(tolower(c(rel_path, places)), secretbase::siphash13, "")
+  named <- c(rel_path, places)[hashes == id]
+  own_address <- tolower(.st_normalize_path(norm$logical_path))
+  owner <- if (length(named)) {
+    identical(tolower(named[[1L]]), tolower(rel_path))
+  } else {
+    identical(tolower(path), own_address)
+  }
+
+  known <- catalog$versions$version_id[catalog$versions$artifact_id == id]
+  latest <- as.character(catalog$artifacts$latest_version_id[[row]])
+  holds <- function(place) {
+    storage <- .st_file_storage_dir(place, alias = norm$alias)
+    folder <- fs::path(storage, "versions")
+    # An ordinary file on the way there holds no versions.
+    absent <- tryCatch(.st_is_absent(folder), ENOTDIR = function(e) TRUE)
+    !absent && any(basename(fs::dir_ls(folder)) %in% known)
+  }
+  if (owner && (!.st_is_absent(.st_version_dir(rel_path, latest, norm$alias)) ||
+                holds(rel_path))) {
+    return(NA_character_)
+  }
+
+  # Check the named place first, then possible destinations of a move.
+  places <- unique(c(named, places))
+  for (place in places[tolower(places) != tolower(rel_path)]) {
+    if (holds(place)) return(place)
+  }
+  return(NA_character_)
+}
+
+.st_refuse_shared_history <- function(norm, catalog) {
+  place <- .st_history_elsewhere(norm, catalog)
+  if (is.na(place)) return(invisible(NULL))
+  cli::cli_abort(c(
+    "{.file {norm$rel_path}} leads to the history of {.file {place}}; nothing was changed.",
+    "i" = "A folder of this store was copied or moved by hand, and two files would mix.",
+    "i" = "Save under another name. If one folder is a copy, you can also move it out of the store."
+  ), class = "stamp_shared_history")
+}
+
 #' Compute artifact identifier (internal)
 #'
 #' The identifier groups the versions of one artifact in the alias catalog.

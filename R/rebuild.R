@@ -112,6 +112,28 @@ st_clear_builders <- function(path = NULL) {
 
 # ---- Internal helpers --------------------------------------------------------
 
+.st_refuse_shared_plan <- function(paths) {
+  catalogs <- list()
+  for (path in paths) {
+    tryCatch({
+      norm <- .st_normalize_user_path(path, verbose = FALSE)
+      if (is.null(catalogs[[norm$alias]])) {
+        # An unreadable list is read once, not once for each of its files.
+        catalogs[[norm$alias]] <- tryCatch(
+          .st_catalog_read(alias = norm$alias),
+          error = function(e) list()
+        )
+      }
+      if (length(catalogs[[norm$alias]])) {
+        .st_refuse_shared_history(norm, catalogs[[norm$alias]])
+      }
+    }, error = function(e) {
+      if (inherits(e, "stamp_shared_history")) stop(e)
+    })
+  }
+  invisible(NULL)
+}
+
 .st_rebuild_path <- function(path) {
   vapply(
     as.character(path),
@@ -194,6 +216,8 @@ st_clear_builders <- function(path = NULL) {
 #'
 #' Unless `dry_run = TRUE`, finish any open [batch][st_batch_start()] that
 #' includes a store in the plan before rebuilding.
+#' If a copied or moved folder leads to another file's history, the whole
+#' rebuild stops before any calculation or record is made.
 #'
 #' @param plan A data.frame from \code{st_plan_rebuild(...)} with columns:
 #'   \code{level, path, reason, latest_version_before}.
@@ -267,6 +291,9 @@ st_clear_builders <- function(path = NULL) {
 st_rebuild <- function(plan, rebuild_fun = NULL, dry_run = FALSE) {
   stopifnot(is.data.frame(plan))
   if (!isTRUE(dry_run)) .st_batch_refuse(plan$path, auto_switch = TRUE)
+  # Before anything is calculated or recorded. Only a shared history stops the
+  # plan. Any other problem belongs to its own file and is reported there.
+  if (!isTRUE(dry_run)) .st_refuse_shared_plan(plan$path)
   if ("request" %in% names(plan)) {
     return(invisible(.st_rebuild_requests(plan, rebuild_fun, dry_run)))
   }
