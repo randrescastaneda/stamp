@@ -95,14 +95,15 @@
 #' * The address proves it, but this store has that version in another file. The
 #'   repair takes that file.
 #' * The address is relative. The working folder of the save is not known.
-#' * The address starts with `~` and that of the store in a note does not, or
-#'   the reverse. `~` may have been the home folder of another person or
-#'   computer.
+#' * The address starts with `~` and that of the store in the same note does not.
+#'   `~` may have been the home folder of another person or computer.
+#' * The address does not start with `~`, but one address of the store does, in
+#'   any note or as it is registered now.
 #' * The address is below the present address of the store, but the note records
 #'   another.
 #' * The current note of the same save records another address of the store.
-#' * No other note confirms the address of the store in the note, and no parent
-#'   is below it.
+#' * No other note confirms the address of the store in the note, and the parent
+#'   is not below it.
 #' * The parent is outside the store, but its version is here, or other notes
 #'   record its address as that of this store. This also happens in a copy of
 #'   the store that the parent is in.
