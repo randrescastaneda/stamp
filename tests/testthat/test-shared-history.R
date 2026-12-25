@@ -226,11 +226,11 @@ test_that("automatic pruning does not recheck a completed save", {
   path <- file.path(store$root, "new.rds")
   plan <- history_plan(path)
   absent <- .st_is_absent
-  local_mocked_bindings(.st_is_absent = function(path, ...) {
+  local_mocked_bindings(.st_is_absent = function(path) {
     if (basename(dirname(path)) == "versions" && file.exists(path)) {
       stop("drive unavailable after save")
     }
-    absent(path, ...)
+    absent(path)
   })
   result <- st_rebuild(plan, function(...) list(x = 7L, format = "rds"))
   expect_identical(result$status, "built")
@@ -263,14 +263,14 @@ test_that("a copy seen only after the calculation leaves no record", {
       list(x = 9L, format = "rds")
     }
     before <- history_disk(store$root)
-    # The first read of the list, before the plan starts, fails once.
+    # The list cannot be read at the start, also not at the second try.
     read <- .st_catalog_read
     reads <- 0L
     result <- with_mocked_bindings(
       st_rebuild(plan, build),
       .st_catalog_read = function(...) {
         reads <<- reads + 1L
-        if (reads == 1L) stop("drive busy")
+        if (reads <= 2L) stop("drive busy")
         read(...)
       }
     )
@@ -317,10 +317,20 @@ test_that("a drive that gives no answer does not lose a failure record", {
   build <- function(...) {
     rlang::abort("bad input", class = "stamp_deterministic_failure")
   }
+  absent <- .st_is_absent
+  unanswered <- 0L
   result <- with_mocked_bindings(
     st_rebuild(plan, build),
-    .st_history_elsewhere = function(...) stop("drive unavailable")
+    .st_is_absent = function(path) {
+      # No look at a folder of versions, or at a version, gets an answer.
+      if ("versions" %in% basename(c(path, dirname(path)))) {
+        unanswered <<- unanswered + 1L
+        stop("drive unavailable")
+      }
+      absent(path)
+    }
   )
+  expect_gt(unanswered, 0L)
   expect_identical(result$status, "failed")
   expect_false(is.na(result$outcome_id))
   expect_identical(history_plan(store$original)$decision, "blocked")
@@ -330,12 +340,12 @@ test_that("one missed look at the newest version does not fail a save", {
   store <- history_store()
   absent <- .st_is_absent
   missed <- 0L
-  local_mocked_bindings(.st_is_absent = function(path, ...) {
+  local_mocked_bindings(.st_is_absent = function(path) {
     if (missed == 0L && basename(dirname(path)) == "versions") {
       missed <<- 1L
       stop("drive missed one look")
     }
-    absent(path, ...)
+    absent(path)
   })
   saved <- st_save(3L, "sub/x.rds")
   expect_identical(missed, 1L)
@@ -362,13 +372,13 @@ test_that("one missed look at another folder does not decide", {
     save_once_missed <- function() {
       with_mocked_bindings(
         st_save(3L, "sub/x.rds"),
-        .st_is_absent = function(path, ...) {
+        .st_is_absent = function(path) {
           other <- !grepl("sub/x.rds", path, fixed = TRUE)
           if (missed == 0L && other && basename(path) == "versions") {
             missed <<- 1L
             stop("drive missed one look")
           }
-          absent(path, ...)
+          absent(path)
         }
       )
     }
@@ -386,14 +396,18 @@ test_that("one missed answer in the check does not fail an unchanged save", {
   moved <- file.path(dirname(store$root), "moved")
   fs::file_move(store$root, moved)
   st_init(moved, verbose = FALSE)
-  ask <- .st_history_elsewhere
-  asked <- 0L
-  local_mocked_bindings(.st_history_elsewhere = function(...) {
-    asked <<- asked + 1L
-    if (asked == 1L) stop("drive missed one look")
-    ask(...)
+  # The first look at a version finds out which history a save would extend.
+  absent <- .st_is_absent
+  missed <- 0L
+  local_mocked_bindings(.st_is_absent = function(path) {
+    if (missed == 0L && basename(dirname(path)) == "versions") {
+      missed <<- 1L
+      stop("drive missed one look")
+    }
+    absent(path)
   })
   expect_identical(st_save(2L, "sub/x.rds")$version_id, store$ids[1])
+  expect_identical(missed, 1L)
 })
 
 test_that("an earlier address too long for this drive holds no history", {
@@ -450,5 +464,40 @@ test_that("a link to the same folder is not another folder", {
     expect_length(saved$version_id, 1L)
     expect_identical(st_versions("sub/x.rds")$version_id,
                      c(saved$version_id, store$ids))
+  }
+})
+
+test_that("a place that never answers neither stops a save nor hides a copy", {
+  skip_on_os("windows")
+  for (trouble in c("loop", "broken link", "no permission")) {
+    for (copied in c(FALSE, TRUE)) {
+      # The earlier address ends in deep/a/sub/x.rds: "a/sub/x.rds" is the
+      # place in trouble, "x.rds" the copy, and "sub/x.rds" the file itself.
+      store <- history_store(older = TRUE)
+      catalog <- .st_catalog_read()
+      catalog$artifacts$path <- "d:/deep/a/sub/x.rds"
+      .st_catalog_write(catalog)
+      place <- file.path(store$root, "a")
+      if (trouble == "loop") file.symlink("a", place)
+      if (trouble == "broken link") {
+        dir.create(file.path(place, "sub", "x.rds"), recursive = TRUE)
+        file.symlink("missing", file.path(place, "sub", "x.rds", "versions"))
+      }
+      if (trouble == "no permission") {
+        dir.create(place)
+        Sys.chmod(place, "0000")
+        withr::defer(Sys.chmod(place, "0755"))
+      }
+      if (copied) {
+        fs::dir_copy(store$original, store$copy)
+        expect_error(st_save(3L, "sub/x.rds"), class = "stamp_shared_history")
+      } else {
+        saved <- st_save(3L, "sub/x.rds")
+        expect_length(saved$version_id, 1L)
+        expect_identical(st_versions("sub/x.rds")$version_id,
+                         c(saved$version_id, store$ids))
+      }
+      if (trouble == "no permission") Sys.chmod(place, "0755")
+    }
   }
 })

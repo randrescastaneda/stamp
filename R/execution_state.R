@@ -788,13 +788,14 @@
       rlang::abort("Execution outcome contradicts failure facts.")
     }
     # A record at a hand-copied folder would later stop pruning in this store.
-    # A success needs no question here: its save has just asked. When the drive
-    # gives no answer, the record is written: without it an ordinary file could
-    # be taken as current, or be calculated again without a review.
-    tryCatch(
-      .st_refuse_shared_history(norm, .st_catalog_read(alias = norm$alias)),
-      error = function(e) if (inherits(e, "stamp_shared_history")) stop(e)
+    # A success needs no question here: its save has just asked. When the list
+    # cannot be read now, the record is still tried: without it an ordinary
+    # file could be taken as current, or be calculated again without a review.
+    catalog <- .st_ask_twice(
+      function() .st_catalog_read(alias = norm$alias),
+      unknown = NULL
     )
+    if (!is.null(catalog)) .st_refuse_shared_history(norm, catalog)
   }
   root <- norm$artifact$root
   if (!identical(.st_fold_path(request$path), .st_fold_path(norm$logical_path))) {

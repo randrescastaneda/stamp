@@ -119,9 +119,9 @@ st_clear_builders <- function(path = NULL) {
       norm <- .st_normalize_user_path(path, verbose = FALSE)
       if (is.null(catalogs[[norm$alias]])) {
         # An unreadable list is read once, not once for each of its files.
-        catalogs[[norm$alias]] <- tryCatch(
-          .st_catalog_read(alias = norm$alias),
-          error = function(e) list()
+        catalogs[[norm$alias]] <- .st_ask_twice(
+          function() .st_catalog_read(alias = norm$alias),
+          unknown = list()
         )
       }
       if (length(catalogs[[norm$alias]])) {

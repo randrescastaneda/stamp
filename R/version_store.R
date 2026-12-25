@@ -87,10 +87,17 @@
 # The identifier names the owner within the store. For older identifiers
 # only the recorded address is available. If the owner has no versions
 # left, the file or the store may have moved.
+#
+# Only a proven shared history may stop a write. Most places below are parts of
+# an address on another computer: too long, a broken link, or not a folder.
+# Each question is asked twice, because a network drive can miss one look. One
+# that still has no answer proves nothing, and the write goes on as without it.
 .st_history_elsewhere <- function(norm, catalog) {
   rel_path <- .st_artifact_rel_path(norm$logical_path, alias = norm$alias)
   if (is.na(rel_path) || !NROW(catalog$artifacts)) return(NA_character_)
-  id <- .st_artifact_id(norm$logical_path, alias = norm$alias, catalog = catalog)
+  id <- .st_ask_twice(function() {
+    .st_artifact_id(norm$logical_path, alias = norm$alias, catalog = catalog)
+  }, unknown = NA_character_)
   row <- match(id, catalog$artifacts$artifact_id)
   if (is.na(row)) return(NA_character_)
 
@@ -108,60 +115,57 @@
 
   known <- catalog$versions$version_id[catalog$versions$artifact_id == id]
   latest <- as.character(catalog$artifacts$latest_version_id[[row]])
+  # Plain text: fs::path() ends R for an address exactly at the longest length.
+  folder <- function(place) {
+    paste0(.st_root_dir(norm$alias), "/", place, "/versions")
+  }
   holds <- function(place) {
-    # Most places are parts of an address on another computer. After this
-    # store's own address they can be too long, and fs::path() then fails or
-    # even ends R. Plain text is safe: the drive answers that it is too long.
-    # R cannot split such an address either, so both parts are given.
-    storage <- paste0(.st_root_dir(norm$alias), "/", place)
-    folder <- paste0(storage, "/versions")
-    # Neither such an address nor an ordinary file on the way holds versions.
-    found <- suppressWarnings(tryCatch(
-      if (.st_is_absent(folder, storage, "versions")) {
-        character()
-      } else {
-        fs::dir_ls(folder)
-      },
-      ENOTDIR = function(e) character(),
-      ENAMETOOLONG = function(e) character()
-    ))
-    any(basename(found) %in% known)
+    !.st_is_absent(folder(place)) &&
+      any(basename(fs::dir_ls(folder(place))) %in% known)
   }
   if (owner) {
     # The newest version is enough, and quicker than the whole list. When a
     # damaged row does not name it, the list decides.
-    newest_here <- !is.na(latest) && nzchar(latest) &&
-      !.st_is_absent(.st_version_dir(rel_path, latest, norm$alias))
-    if (newest_here || holds(rel_path)) return(NA_character_)
+    holds_own <- .st_ask_twice(function() {
+      newest_here <- !is.na(latest) && nzchar(latest) &&
+        !.st_is_absent(.st_version_dir(rel_path, latest, norm$alias))
+      newest_here || holds(rel_path)
+    }, unknown = TRUE)
+    if (holds_own) return(NA_character_)
   }
 
+  # A link in the store can lead back to this folder. That is one folder with
+  # two addresses, not another folder.
+  same_folder <- function(place) {
+    if (.st_is_absent(folder(rel_path))) return(FALSE)
+    real <- .st_fold_path(fs::path_real(folder(c(rel_path, place))))
+    identical(real[[1L]], real[[2L]])
+  }
   # Check the named place first, then possible destinations of a move.
   places <- unique(c(named, places))
   places <- places[tolower(places) != tolower(rel_path) &
                      !startsWith(places, "/")]
-  # A link in the store can lead back to this folder. That is one folder with
-  # two addresses, not another folder.
-  own <- paste0(.st_root_dir(norm$alias), "/", rel_path, "/versions")
-  same_folder <- function(place) {
-    if (.st_is_absent(own)) return(FALSE)
-    real <- fs::path_real(c(
-      own, paste0(.st_root_dir(norm$alias), "/", place, "/versions")
-    ))
-    identical(.st_fold_path(real[[1L]]), .st_fold_path(real[[2L]]))
-  }
   for (place in places) {
-    if (holds(place) && !same_folder(place)) return(place)
+    elsewhere <- .st_ask_twice(function() {
+      holds(place) && !same_folder(place)
+    }, unknown = FALSE)
+    if (elsewhere) return(place)
   }
   return(NA_character_)
 }
 
+# The answer of a question to the drive, or `unknown` when it fails twice. R
+# warns about an address that is too long; that is no news for the user here.
+.st_ask_twice <- function(question, unknown) {
+  suppressWarnings(tryCatch(question(), error = function(e) {
+    tryCatch(question(), error = function(e) unknown)
+  }))
+}
+
 .st_refuse_shared_history <- function(norm, catalog) {
-  # An error in reading the store's list goes to the caller at once.
+  # A store whose list cannot be read is for the caller to report.
   force(catalog)
-  # A network drive can miss one look, so the whole question is asked twice.
-  # After that it stays open, and the error goes to the caller.
-  ask <- function() .st_history_elsewhere(norm, catalog)
-  place <- tryCatch(ask(), error = function(e) ask())
+  place <- .st_history_elsewhere(norm, catalog)
   if (is.na(place)) return(invisible(NULL))
   cli::cli_abort(c(
     "{.file {norm$rel_path}} was not changed: it leads to the history of {.file {place}}.",
