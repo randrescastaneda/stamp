@@ -217,7 +217,9 @@ st_clear_builders <- function(path = NULL) {
 #' Unless `dry_run = TRUE`, finish any open [batch][st_batch_start()] that
 #' includes a store in the plan before rebuilding.
 #' If a copied or moved folder leads to another file's history, the whole
-#' rebuild stops before any calculation or record is made.
+#' rebuild stops before any calculation or record is made. If the list of
+#' files cannot be read at that moment, the save of the copy stops instead, and
+#' no record is made of it.
 #'
 #' @param plan A data.frame from \code{st_plan_rebuild(...)} with columns:
 #'   \code{level, path, reason, latest_version_before}.

@@ -62,7 +62,7 @@
 #' original. Copies whose place does not end like the original one are left out
 #' as `wrong location`. Move a copy out of the store before you save there. If
 #' its place is the end of the original one, such as `x.rds` for `sub/x.rds`,
-#' a save is added to the versions of the original, with or without a repair.
+#' a save there stops with an error, with or without a repair.
 #'
 #' The repair knows only what is in the store. When the whole folder of a file,
 #' of an older version or of an older execution record is gone, the result does

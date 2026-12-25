@@ -111,13 +111,22 @@
   holds <- function(place) {
     storage <- .st_file_storage_dir(place, alias = norm$alias)
     folder <- fs::path(storage, "versions")
-    # An ordinary file on the way there holds no versions.
-    absent <- tryCatch(.st_is_absent(folder), ENOTDIR = function(e) TRUE)
-    !absent && any(basename(fs::dir_ls(folder)) %in% known)
+    # An ordinary file there, or on the way there, holds no versions.
+    found <- tryCatch(
+      if (.st_is_absent(folder)) character() else fs::dir_ls(folder),
+      ENOTDIR = function(e) character()
+    )
+    any(basename(found) %in% known)
   }
-  if (owner && (!.st_is_absent(.st_version_dir(rel_path, latest, norm$alias)) ||
-                holds(rel_path))) {
-    return(NA_character_)
+  if (owner) {
+    # The newest version is enough, and quicker than the whole list. A damaged
+    # row may not name it.
+    named_latest <- !is.na(latest) && nzchar(latest)
+    if (named_latest &&
+        !.st_is_absent(.st_version_dir(rel_path, latest, norm$alias))) {
+      return(NA_character_)
+    }
+    if (holds(rel_path)) return(NA_character_)
   }
 
   # Check the named place first, then possible destinations of a move.

@@ -237,3 +237,75 @@ test_that("automatic pruning does not recheck a completed save", {
   expect_identical(st_load(path, verbose = FALSE), 7L)
   expect_identical(history_plan(path)$decision, "skip")
 })
+
+test_that("no outcome is recorded at a copy", {
+  store <- history_store()
+  fs::dir_copy(store$original, store$copy)
+  request <- history_plan(store$copy)$request[[1L]]
+  before <- history_disk(store$root)
+  for (outcome in c("failed", "blocked")) {
+    expect_error(
+      st_record_outcome("x.rds", outcome, request,
+                        failure = list(class = "unknown", message = "no")),
+      class = "stamp_shared_history"
+    )
+  }
+  expect_identical(history_disk(store$root), before)
+})
+
+test_that("a copy seen only after the calculation leaves no record", {
+  for (fails in c(FALSE, TRUE)) {
+    store <- history_store()
+    fs::dir_copy(store$original, store$copy)
+    plan <- history_plan(store$copy)
+    build <- function(...) {
+      if (fails) stop("calculation failed")
+      list(x = 9L, format = "rds")
+    }
+    before <- history_disk(store$root)
+    # The first read of the list, before the plan starts, fails once.
+    read <- .st_catalog_read
+    reads <- 0L
+    result <- with_mocked_bindings(
+      st_rebuild(plan, build),
+      .st_catalog_read = function(...) {
+        reads <<- reads + 1L
+        if (reads == 1L) stop("drive busy")
+        read(...)
+      }
+    )
+    expect_identical(result$status, "failed")
+    expect_identical(result$outcome_id, NA_character_)
+    expect_identical(history_disk(store$root), before)
+
+    # The original can still be saved, and other files can be pruned.
+    st_save(8L, "sub/x.rds")
+    for (i in 1:2) st_save(i, "other.rds")
+    expect_no_error(st_prune_versions("other.rds", 1L, dry_run = FALSE))
+    expect_identical(nrow(st_versions("other.rds")), 1L)
+  }
+})
+
+test_that("an ordinary file called versions holds no history", {
+  store <- history_store("sub/data.rds", older = TRUE)
+  moved <- file.path(dirname(store$root), "moved")
+  fs::file_move(store$root, moved)
+  st_init(moved, verbose = FALSE)
+  dir.create(file.path(moved, "data.rds"))
+  writeLines("report", file.path(moved, "data.rds", "versions"))
+  saved <- st_save(3L, "sub/data.rds")
+  expect_identical(st_versions("sub/data.rds")$version_id,
+                   c(saved$version_id, store$ids))
+})
+
+test_that("a row that names no newest version can still be saved", {
+  for (latest in c(NA_character_, "")) {
+    store <- history_store()
+    catalog <- .st_catalog_read()
+    catalog$artifacts$latest_version_id <- latest
+    .st_catalog_write(catalog)
+    saved <- st_save(3L, "sub/x.rds")
+    expect_length(saved$version_id, 1L)
+    expect_true(saved$version_id %in% st_versions("sub/x.rds")$version_id)
+  }
+})

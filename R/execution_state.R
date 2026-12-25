@@ -787,6 +787,9 @@
         outcome != paste0("failed_", failure$class))) {
       rlang::abort("Execution outcome contradicts failure facts.")
     }
+    # A record at a hand-copied folder would later stop pruning in this store.
+    # A success needs no question here: its save has just asked.
+    .st_refuse_shared_history(norm, .st_catalog_read(alias = norm$alias))
   }
   root <- norm$artifact$root
   if (!identical(.st_fold_path(request$path), .st_fold_path(norm$logical_path))) {
@@ -959,6 +962,8 @@ st_execution_info <- function(path, receipt_id = NULL, alias = NULL) {
 #' never used to guess classification. A blocked observation does not supersede
 #' the preceding actual execution for failure/review precedence. Finish any
 #' open [batch][st_batch_start()] for the store before recording an outcome.
+#' If a copied or moved folder leads to another file's history, nothing is
+#' recorded and the call stops.
 #' @param path Artifact logical path.
 #' @param outcome Either "failed" or "blocked".
 #' @param request Complete effective request as documented in

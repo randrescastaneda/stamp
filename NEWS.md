@@ -1,8 +1,9 @@
 # stamp (development version)
 
-* `st_save()`, `st_rebuild()` and `st_prune_versions(path = ...)` now stop
-  if a folder copied or moved by hand would cause two files to share a
-  version history. Save under another name or move the copy out of the store.
+* `st_save()`, `st_rebuild()`, `st_record_outcome()` and
+  `st_prune_versions(path = ...)` now stop if a folder copied or moved by
+  hand would cause two files to share a version history. Save under another
+  name or move the copy out of the store.
 * `st_rebuild_catalog()` can restore a missing or damaged list of files and
   versions from the saved folders. It previews the repair by default and
   reports any files whose newest version is uncertain.
