@@ -35,10 +35,8 @@ Only validated successful or reused outputs have a usable version_id.
 \description{
 Unless \code{dry_run = TRUE}, finish any open \link[=st_batch_start]{batch} that
 includes a store in the plan before rebuilding.
-If a copied or moved folder leads to another file's history, the whole
-rebuild stops before any calculation or record is made. If the list of
-files cannot be read at that moment, the save of the copy stops instead, and
-no record is made of it.
+When stamp finds that a copied or moved folder leads to another file's
+history, the whole rebuild stops before any calculation or record is made.
 }
 \details{
 On the legacy route, a selected parent that fails or is blocked prevents its

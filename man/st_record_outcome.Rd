@@ -32,8 +32,8 @@ This interface cannot publish success. Failure messages are preserved and
 never used to guess classification. A blocked observation does not supersede
 the preceding actual execution for failure/review precedence. Finish any
 open \link[=st_batch_start]{batch} for the store before recording an outcome.
-If a copied or moved folder leads to another file's history, nothing is
-recorded and the call stops.
+When stamp finds that a copied or moved folder leads to another file's
+history, the call stops and records nothing.
 }
 \examples{
 local({

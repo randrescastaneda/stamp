@@ -112,10 +112,13 @@
     storage <- .st_file_storage_dir(place, alias = norm$alias)
     folder <- fs::path(storage, "versions")
     # An ordinary file there, or on the way there, holds no versions.
-    found <- tryCatch(
+    look <- function() tryCatch(
       if (.st_is_absent(folder)) character() else fs::dir_ls(folder),
       ENOTDIR = function(e) character()
     )
+    # A network drive can miss one look. After two the question stays open, and
+    # its error goes to the caller.
+    found <- tryCatch(look(), error = function(e) look())
     any(basename(found) %in% known)
   }
   if (owner) {

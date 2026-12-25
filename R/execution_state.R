@@ -967,8 +967,8 @@ st_execution_info <- function(path, receipt_id = NULL, alias = NULL) {
 #' never used to guess classification. A blocked observation does not supersede
 #' the preceding actual execution for failure/review precedence. Finish any
 #' open [batch][st_batch_start()] for the store before recording an outcome.
-#' If a copied or moved folder leads to another file's history, nothing is
-#' recorded and the call stops.
+#' When stamp finds that a copied or moved folder leads to another file's
+#' history, the call stops and records nothing.
 #' @param path Artifact logical path.
 #' @param outcome Either "failed" or "blocked".
 #' @param request Complete effective request as documented in

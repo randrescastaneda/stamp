@@ -343,3 +343,37 @@ test_that("one missed look at the newest version does not fail a save", {
   expect_identical(st_versions("sub/x.rds")$version_id,
                    c(saved$version_id, store$ids))
 })
+
+test_that("one missed look at another folder does not decide", {
+  for (copied in c(FALSE, TRUE)) {
+    # Older rows of a moved store: every save looks in the other places.
+    store <- history_store(older = TRUE)
+    moved <- file.path(dirname(store$root), "moved")
+    fs::file_move(store$root, moved)
+    st_init(moved, verbose = FALSE)
+    if (copied) {
+      fs::dir_copy(file.path(moved, "sub/x.rds"), file.path(moved, "x.rds"))
+    }
+    absent <- .st_is_absent
+    missed <- 0L
+    save_once_missed <- function() {
+      with_mocked_bindings(
+        st_save(3L, "sub/x.rds"),
+        .st_is_absent = function(path) {
+          other <- !grepl("sub/x.rds", path, fixed = TRUE)
+          if (missed == 0L && other && basename(path) == "versions") {
+            missed <<- 1L
+            stop("drive missed one look")
+          }
+          absent(path)
+        }
+      )
+    }
+    if (copied) {
+      expect_error(save_once_missed(), class = "stamp_shared_history")
+    } else {
+      expect_length(save_once_missed()$version_id, 1L)
+    }
+    expect_identical(missed, 1L)
+  }
+})
