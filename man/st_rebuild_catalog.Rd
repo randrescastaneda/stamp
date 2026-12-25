@@ -123,13 +123,14 @@ restores the original damaged file. A missing catalog has no backup.
 
 A note records its parents by address and version ID. The address proves that
 a parent is in this store when it is below the address of the store that the
-same note records. Nothing else does: another store can have been at the
-present address, and a copy of a store has the same version IDs.
+same note records, and the current note of the same save does not record
+another. Nothing else does: another store can have been at the present
+address, and a copy of a store has the same version IDs.
 
-\code{parents_differ} names a version when a parent is not proved:
+A version is not named for a parent that is proved, unless this store has the
+version of that parent in another file. The repair then takes that file. For
+any other parent, \code{parents_differ} names the version for these reasons:
 \itemize{
-\item The address proves it, but this store has that version in another file. The
-repair takes that file.
 \item The address is relative. The working folder of the save is not known.
 \item The address starts with \code{~} and that of the store in the same note does not.
 \code{~} may have been the home folder of another person or computer.
@@ -138,8 +139,8 @@ any note or as it is registered now.
 \item The address is below the present address of the store, but the note records
 another.
 \item The current note of the same save records another address of the store.
-\item No other note confirms the address of the store in the note, and the parent
-is not below it.
+\item Neither another note nor the present address of the store confirms the
+address of the store in the note.
 \item The parent is outside the store, but its version is here, or other notes
 record its address as that of this store. This also happens in a copy of
 the store that the parent is in.
