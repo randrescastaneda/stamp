@@ -109,13 +109,16 @@
   known <- catalog$versions$version_id[catalog$versions$artifact_id == id]
   latest <- as.character(catalog$artifacts$latest_version_id[[row]])
   holds <- function(place) {
-    storage <- .st_file_storage_dir(place, alias = norm$alias)
-    folder <- fs::path(storage, "versions")
-    # An ordinary file there, or on the way there, holds no versions.
-    found <- tryCatch(
+    # Most places are parts of an address on another computer. After this
+    # store's own address they can be too long, and fs::path() then fails or
+    # even ends R. Plain text is safe: the drive answers that it is too long.
+    folder <- paste0(.st_root_dir(norm$alias), "/", place, "/versions")
+    # Neither such an address nor an ordinary file on the way holds versions.
+    found <- suppressWarnings(tryCatch(
       if (.st_is_absent(folder)) character() else fs::dir_ls(folder),
-      ENOTDIR = function(e) character()
-    )
+      ENOTDIR = function(e) character(),
+      ENAMETOOLONG = function(e) character()
+    ))
     any(basename(found) %in% known)
   }
   if (owner) {
@@ -130,16 +133,7 @@
   places <- unique(c(named, places))
   places <- places[tolower(places) != tolower(rel_path) &
                      !startsWith(places, "/")]
-  if (!length(places)) return(NA_character_)
-  # Most of these are parts of an address on another computer. Only a place
-  # whose first folder is here can hold versions. Asked twice, because a drive
-  # can miss one look; a list of the whole store would take seconds on a share.
-  # The full address is not built before: with this store's own address it can
-  # be too long, and fs then fails or even ends R.
-  tops <- fs::path(.st_root_dir(norm$alias), sub("/.*", "", places))
-  seen <- !is.na(fs::file_info(c(tops, tops))$type)
-  here <- seen[seq_along(tops)] | seen[-seq_along(tops)]
-  for (place in places[here]) {
+  for (place in places) {
     if (holds(place)) return(place)
   }
   return(NA_character_)

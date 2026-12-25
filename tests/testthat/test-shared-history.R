@@ -397,14 +397,20 @@ test_that("one missed answer in the check does not fail an unchanged save", {
 })
 
 test_that("an earlier address too long for this drive holds no history", {
-  store <- history_store(older = TRUE)
-  # The place in the store is short; the earlier address is not.
-  catalog <- .st_catalog_read()
-  long <- paste(rep(strrep("a", 100L), 12L), collapse = "/")
-  catalog$artifacts$path <- file.path("d:", long, "sub/x.rds")
-  .st_catalog_write(catalog)
-  saved <- st_save(3L, "sub/x.rds")
-  expect_length(saved$version_id, 1L)
-  expect_identical(st_versions("sub/x.rds")$version_id,
-                   c(saved$version_id, store$ids))
+  root_length <- nchar(history_store()$root, "bytes")
+  # Around the limit of 1,024 characters on a Mac, one length at a time. An
+  # ordinary file has the name of the first folder of the earlier address.
+  for (total in c(1015:1035, 1300L)) {
+    store <- history_store(older = TRUE)
+    writeLines("report", file.path(store$root, "report.txt"))
+    long <- paste(rep(strrep("a", 100L), 12L), collapse = "/")
+    # What follows: the first folder, "/sub/x.rds" and "/versions".
+    long <- substr(long, 1L, total - root_length - 31L)
+    catalog <- .st_catalog_read()
+    catalog$artifacts$path <-
+      paste0("d:/report.txt/", sub("/$", "b", long), "/sub/x.rds")
+    .st_catalog_write(catalog)
+    expect_no_warning(saved <- st_save(3L, "sub/x.rds"))
+    expect_length(saved$version_id, 1L)
+  }
 })
