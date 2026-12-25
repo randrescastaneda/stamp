@@ -141,21 +141,24 @@ another.
 is below it.
 \item The parent is outside the store, but its version is here, or other notes
 record its address as that of this store. This also happens in a copy of
-the store that the parent is in. The parent stays outside.
+the store that the parent is in.
 }
 
-Except in the last case, the repair takes the file that has the version. When
-there is none, it takes the file at that address in the store, or for a
-relative address the file below the root. Else the parent stays outside.
+When only the last reason applies, the parent stays outside. With any other
+reason, the repair takes the file that has the version. When there is none,
+it takes the file at that address in the store, or for a relative address the
+file below the root. Else the parent stays outside. So a parent that was
+outside can become a file of this store, for example in a copy of its store
+that was registered with \code{~}. Check the versions that are named.
 
 Any other parent outside the store is not named. When a note is damaged so that
 it records the present address of the store, only the current note of the same
 save, another note or the version of the parent can show it.
 
-The repair writes only the catalog. \code{\link[=st_is_stale]{st_is_stale()}} and plans with
-\code{mode = "strict"} read \code{parents.json} itself, so they do not see the parents of
-a version that lost it. In a store that moved, they and other plans without
-requests still use the old addresses, with or without a repair.
+The repair writes only the catalog. Without requests, \code{\link[=st_is_stale]{st_is_stale()}} and
+plans with \code{mode = "strict"} read \code{parents.json} itself, so they do not see the
+parents of a version that lost it. In a store that moved, they and other plans
+without requests still use the old addresses, with or without a repair.
 }
 
 \examples{
