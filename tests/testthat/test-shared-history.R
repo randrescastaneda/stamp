@@ -226,11 +226,11 @@ test_that("automatic pruning does not recheck a completed save", {
   path <- file.path(store$root, "new.rds")
   plan <- history_plan(path)
   absent <- .st_is_absent
-  local_mocked_bindings(.st_is_absent = function(path) {
+  local_mocked_bindings(.st_is_absent = function(path, ...) {
     if (basename(dirname(path)) == "versions" && file.exists(path)) {
       stop("drive unavailable after save")
     }
-    absent(path)
+    absent(path, ...)
   })
   result <- st_rebuild(plan, function(...) list(x = 7L, format = "rds"))
   expect_identical(result$status, "built")
@@ -330,12 +330,12 @@ test_that("one missed look at the newest version does not fail a save", {
   store <- history_store()
   absent <- .st_is_absent
   missed <- 0L
-  local_mocked_bindings(.st_is_absent = function(path) {
+  local_mocked_bindings(.st_is_absent = function(path, ...) {
     if (missed == 0L && basename(dirname(path)) == "versions") {
       missed <<- 1L
       stop("drive missed one look")
     }
-    absent(path)
+    absent(path, ...)
   })
   saved <- st_save(3L, "sub/x.rds")
   expect_identical(missed, 1L)
@@ -362,13 +362,13 @@ test_that("one missed look at another folder does not decide", {
     save_once_missed <- function() {
       with_mocked_bindings(
         st_save(3L, "sub/x.rds"),
-        .st_is_absent = function(path) {
+        .st_is_absent = function(path, ...) {
           other <- !grepl("sub/x.rds", path, fixed = TRUE)
           if (missed == 0L && other && basename(path) == "versions") {
             missed <<- 1L
             stop("drive missed one look")
           }
-          absent(path)
+          absent(path, ...)
         }
       )
     }
@@ -397,18 +397,32 @@ test_that("one missed answer in the check does not fail an unchanged save", {
 })
 
 test_that("an earlier address too long for this drive holds no history", {
-  root_length <- nchar(history_store()$root, "bytes")
-  # Around the limit of 1,024 characters on a Mac, one length at a time. An
-  # ordinary file has the name of the first folder of the earlier address.
-  for (total in c(1015:1035, 1300L)) {
+  # The temporary folder of a Mac is a link; its real address is longer.
+  root_length <- nchar(fs::path_real(history_store()$root), "bytes")
+  # Around the limit of 1,024 bytes on a Mac, one length at a time. With plain
+  # letters an ordinary file has the name of the first folder of the earlier
+  # address. With accents R can cut a letter of two bytes in half.
+  cases <- rbind(data.frame(total = c(1015:1035, 1300L), letter = "a"),
+                 data.frame(total = 1040:1060, letter = "\u00e9"))
+  for (i in seq_len(nrow(cases))) {
+    total <- cases$total[[i]]
+    letter <- cases$letter[[i]]
     store <- history_store(older = TRUE)
-    writeLines("report", file.path(store$root, "report.txt"))
-    long <- paste(rep(strrep("a", 100L), 12L), collapse = "/")
+    st_init(fs::path_real(store$root), verbose = FALSE)
+    if (letter == "a") writeLines("x", file.path(store$root, "report.txt"))
     # What follows: the first folder, "/sub/x.rds" and "/versions".
-    long <- substr(long, 1L, total - root_length - 31L)
+    room <- total - root_length - 31L
+    folders <- strrep("a", 100L)
+    while (nchar(folders) < room - 210L) {
+      folders <- paste0(folders, "/", strrep("a", 100L))
+    }
+    size <- nchar(letter, "bytes")
+    rest <- room - nchar(folders) - 1L
+    long <- paste0(folders, "/", strrep("b", rest %% size),
+                   strrep(letter, rest %/% size))
     catalog <- .st_catalog_read()
     catalog$artifacts$path <-
-      paste0("d:/report.txt/", sub("/$", "b", long), "/sub/x.rds")
+      paste0("d:/report.txt/", long, "/sub/x.rds")
     .st_catalog_write(catalog)
     expect_no_warning(saved <- st_save(3L, "sub/x.rds"))
     expect_length(saved$version_id, 1L)

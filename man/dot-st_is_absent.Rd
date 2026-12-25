@@ -4,10 +4,13 @@
 \alias{.st_is_absent}
 \title{Is a file or folder really absent? (internal)}
 \usage{
-.st_is_absent(path)
+.st_is_absent(path, folder = dirname(path), name = basename(path))
 }
 \arguments{
 \item{path}{Character scalar path.}
+
+\item{folder, name}{The two parts of \code{path}. Give them when \code{path} may be too
+long to exist, because R can fail when it splits such a path.}
 }
 \value{
 \code{TRUE} when absent, \code{FALSE} when present.

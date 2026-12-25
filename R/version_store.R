@@ -112,10 +112,16 @@
     # Most places are parts of an address on another computer. After this
     # store's own address they can be too long, and fs::path() then fails or
     # even ends R. Plain text is safe: the drive answers that it is too long.
-    folder <- paste0(.st_root_dir(norm$alias), "/", place, "/versions")
+    # R cannot split such an address either, so both parts are given.
+    storage <- paste0(.st_root_dir(norm$alias), "/", place)
+    folder <- paste0(storage, "/versions")
     # Neither such an address nor an ordinary file on the way holds versions.
     found <- suppressWarnings(tryCatch(
-      if (.st_is_absent(folder)) character() else fs::dir_ls(folder),
+      if (.st_is_absent(folder, storage, "versions")) {
+        character()
+      } else {
+        fs::dir_ls(folder)
+      },
       ENOTDIR = function(e) character(),
       ENAMETOOLONG = function(e) character()
     ))

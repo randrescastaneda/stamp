@@ -51,17 +51,20 @@
 #' because Windows, macOS and network shares ignore them.
 #'
 #' @param path Character scalar path.
+#' @param folder,name The two parts of `path`. Give them when `path` may be too
+#'   long to exist, because R can fail when it splits such a path.
 #' @return `TRUE` when absent, `FALSE` when present.
 #' @keywords internal
-.st_is_absent <- function(path) {
+.st_is_absent <- function(path, folder = dirname(path),
+                          name = basename(path)) {
   if (!is.na(fs::file_info(path)$type)) {
     return(FALSE)
   }
   listed <- tryCatch(
-    fs::dir_ls(dirname(path), all = TRUE),
+    fs::dir_ls(folder, all = TRUE),
     ENOENT = function(e) character()
   )
-  if (tolower(basename(path)) %in% tolower(basename(listed))) {
+  if (tolower(name) %in% tolower(basename(listed))) {
     cli::cli_abort(c(
       "The drive lists {.file {path}} but does not show it.",
       "i" = "Please try again."
