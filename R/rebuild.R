@@ -216,8 +216,9 @@ st_clear_builders <- function(path = NULL) {
 #'
 #' Unless `dry_run = TRUE`, finish any open [batch][st_batch_start()] that
 #' includes a store in the plan before rebuilding.
-#' When stamp finds that a copied or moved folder leads to another file's
-#' history, the whole rebuild stops before any calculation or record is made.
+#' When stamp finds at the start that a copied or moved folder leads to
+#' another file's history, the whole rebuild stops before any calculation or
+#' record is made. When it finds this only later, that file fails.
 #'
 #' @param plan A data.frame from \code{st_plan_rebuild(...)} with columns:
 #'   \code{level, path, reason, latest_version_before}.

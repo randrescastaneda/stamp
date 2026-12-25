@@ -112,35 +112,46 @@
     storage <- .st_file_storage_dir(place, alias = norm$alias)
     folder <- fs::path(storage, "versions")
     # An ordinary file there, or on the way there, holds no versions.
-    look <- function() tryCatch(
+    found <- tryCatch(
       if (.st_is_absent(folder)) character() else fs::dir_ls(folder),
       ENOTDIR = function(e) character()
     )
-    # A network drive can miss one look. After two the question stays open, and
-    # its error goes to the caller.
-    found <- tryCatch(look(), error = function(e) look())
     any(basename(found) %in% known)
   }
   if (owner) {
-    # The newest version is enough, and quicker than the whole list. When the
-    # row does not name it, or the drive does not show it, the list decides.
-    newest_here <- !is.na(latest) && nzchar(latest) && tryCatch(
-      !.st_is_absent(.st_version_dir(rel_path, latest, norm$alias)),
-      error = function(e) FALSE
-    )
+    # The newest version is enough, and quicker than the whole list. When a
+    # damaged row does not name it, the list decides.
+    newest_here <- !is.na(latest) && nzchar(latest) &&
+      !.st_is_absent(.st_version_dir(rel_path, latest, norm$alias))
     if (newest_here || holds(rel_path)) return(NA_character_)
   }
 
   # Check the named place first, then possible destinations of a move.
   places <- unique(c(named, places))
-  for (place in places[tolower(places) != tolower(rel_path)]) {
+  places <- places[tolower(places) != tolower(rel_path) &
+                     !startsWith(places, "/")]
+  if (!length(places)) return(NA_character_)
+  # Most of these are parts of an address on another computer. Only a place
+  # whose first folder is here can hold versions. Asked twice, because a drive
+  # can miss one look; a list of the whole store would take seconds on a share.
+  # The full address is not built before: with this store's own address it can
+  # be too long, and fs then fails or even ends R.
+  tops <- fs::path(.st_root_dir(norm$alias), sub("/.*", "", places))
+  seen <- !is.na(fs::file_info(c(tops, tops))$type)
+  here <- seen[seq_along(tops)] | seen[-seq_along(tops)]
+  for (place in places[here]) {
     if (holds(place)) return(place)
   }
   return(NA_character_)
 }
 
 .st_refuse_shared_history <- function(norm, catalog) {
-  place <- .st_history_elsewhere(norm, catalog)
+  # An error in reading the store's list goes to the caller at once.
+  force(catalog)
+  # A network drive can miss one look, so the whole question is asked twice.
+  # After that it stays open, and the error goes to the caller.
+  ask <- function() .st_history_elsewhere(norm, catalog)
+  place <- tryCatch(ask(), error = function(e) ask())
   if (is.na(place)) return(invisible(NULL))
   cli::cli_abort(c(
     "{.file {norm$rel_path}} was not changed: it leads to the history of {.file {place}}.",

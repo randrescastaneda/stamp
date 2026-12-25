@@ -353,6 +353,9 @@ test_that("one missed look at another folder does not decide", {
     st_init(moved, verbose = FALSE)
     if (copied) {
       fs::dir_copy(file.path(moved, "sub/x.rds"), file.path(moved, "x.rds"))
+    } else {
+      # Another file, with its own versions.
+      expect_length(st_save(0L, "x.rds")$version_id, 1L)
     }
     absent <- .st_is_absent
     missed <- 0L
@@ -376,4 +379,32 @@ test_that("one missed look at another folder does not decide", {
     }
     expect_identical(missed, 1L)
   }
+})
+
+test_that("one missed answer in the check does not fail an unchanged save", {
+  store <- history_store(older = TRUE)
+  moved <- file.path(dirname(store$root), "moved")
+  fs::file_move(store$root, moved)
+  st_init(moved, verbose = FALSE)
+  ask <- .st_history_elsewhere
+  asked <- 0L
+  local_mocked_bindings(.st_history_elsewhere = function(...) {
+    asked <<- asked + 1L
+    if (asked == 1L) stop("drive missed one look")
+    ask(...)
+  })
+  expect_identical(st_save(2L, "sub/x.rds")$version_id, store$ids[1])
+})
+
+test_that("an earlier address too long for this drive holds no history", {
+  store <- history_store(older = TRUE)
+  # The place in the store is short; the earlier address is not.
+  catalog <- .st_catalog_read()
+  long <- paste(rep(strrep("a", 100L), 12L), collapse = "/")
+  catalog$artifacts$path <- file.path("d:", long, "sub/x.rds")
+  .st_catalog_write(catalog)
+  saved <- st_save(3L, "sub/x.rds")
+  expect_length(saved$version_id, 1L)
+  expect_identical(st_versions("sub/x.rds")$version_id,
+                   c(saved$version_id, store$ids))
 })
