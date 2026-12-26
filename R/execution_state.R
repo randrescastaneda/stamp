@@ -758,8 +758,12 @@
   index <- fs::path(norm$storage_dir, "current-execution.json")
   if (fs::file_exists(index)) {
     pointer <- jsonlite::read_json(index, simplifyVector = TRUE)
-    if (!length(records) || !identical(pointer$schema, 1L) ||
-        !identical(pointer$id, records[[length(records)]]$id)) {
+    # The records are the proof. The index is a pointer written after them: when
+    # the drive is lost in between, it still names an earlier record. One that
+    # names no record means that records were lost.
+    ids <- vapply(records, `[[`, character(1L), "id")
+    if (!identical(pointer$schema, 1L) ||
+        !.st_proof_string(pointer$id) || !pointer$id %in% ids) {
       rlang::abort("Current execution index contradicts committed receipts.")
     }
   }
@@ -860,11 +864,17 @@
     auto_unbox = TRUE, null = "null", digits = NA, pretty = TRUE)
   # The marker is last. Unknown pending files are intentionally not removed.
   writeLines(st_hash_file(receipt), fs::path(dir, "COMMITTED"), useBytes = TRUE)
+  # The outcome is committed now. An index that cannot be written changes
+  # nothing: a missing or earlier one is read correctly, and the next record
+  # renews it. An error here would report a saved outcome as failed.
   index <- fs::path(norm$storage_dir, "current-execution.json")
   temporary <- fs::file_temp(tmp_dir = norm$storage_dir)
-  jsonlite::write_json(list(schema = 1L, id = id), temporary, auto_unbox = TRUE)
-  if (fs::file_exists(index)) fs::file_delete(index)
-  fs::file_move(temporary, index)
+  tryCatch({
+    jsonlite::write_json(list(schema = 1L, id = id), temporary,
+      auto_unbox = TRUE)
+    if (fs::file_exists(index)) fs::file_delete(index)
+    fs::file_move(temporary, index)
+  }, error = function(e) unlink(temporary))
   return(record)
 }
 

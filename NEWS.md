@@ -1,5 +1,9 @@
 # stamp (development version)
 
+* A run whose record was saved counts, also when the drive was lost before
+  the small file that points to it was written. Before, every later run of
+  that file stopped with "Current execution index contradicts committed
+  receipts" and nothing repaired it.
 * `st_save()`, `st_rebuild()`, `st_record_outcome()` and
   `st_prune_versions(path = ...)` now stop when they find that a folder
   copied or moved by hand would cause two files to share a version history.

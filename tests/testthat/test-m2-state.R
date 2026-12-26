@@ -398,6 +398,85 @@ test_that("only missing current bytes is distinguishable from corrupt proof", {
   expect_length(m2_state_committed(store, request), 1L)
 })
 
+# Two finished runs of one file, the second a failure that governs.
+m2_state_two_records <- function(store, request) {
+  saved <- m2_state_save(store, request)
+  first <- stamp:::.st_execution_success(
+    request$path, request, saved, alias = store$alias
+  )
+  index <- fs::path(m2_state_dir(store, request), "current-execution.json")
+  after_first <- readLines(index)
+  second <- st_record_outcome(
+    request$path, "failed", request, alias = store$alias,
+    failure = list(class = "external", message = "Fixture unavailable")
+  )
+  list(first = first, second = second, index = index,
+       after_first = after_first)
+}
+
+test_that("a run that lost the drive before its index still counts", {
+  store   <- m2_state_store()
+  request <- m2_state_request(store)
+  runs    <- m2_state_two_records(store, request)
+
+  # The index still names the run before the last one, or is not there
+  writeLines(runs$after_first, runs$index)
+  info <- st_execution_info(request$path, alias = store$alias)
+  expect_identical(info$outcome$id, runs$second$id)
+  fs::file_delete(runs$index)
+  info <- st_execution_info(request$path, alias = store$alias)
+  expect_identical(info$outcome$id, runs$second$id)
+
+  # The next run goes on from the last one and renews the index
+  third <- st_record_outcome(
+    request$path, "failed", request, alias = store$alias,
+    failure = list(class = "external", message = "Again")
+  )
+  expect_identical(third$previous_id, runs$second$id)
+  expect_identical(jsonlite::read_json(runs$index)$id, third$id)
+})
+
+test_that("an index that names a lost run still stops", {
+  store   <- m2_state_store()
+  request <- m2_state_request(store)
+  runs    <- m2_state_two_records(store, request)
+  markers <- m2_state_committed(store, request)
+  newest  <- markers[grepl(runs$second$id, markers, fixed = TRUE)]
+  expect_length(newest, 1L)
+
+  fs::dir_delete(fs::path_dir(newest))
+  expect_identical(
+    st_execution_info(request$path, alias = store$alias)$state, "invalid"
+  )
+})
+
+test_that("a run is saved also when its index cannot be written", {
+  store   <- m2_state_store()
+  request <- m2_state_request(store)
+  runs    <- m2_state_two_records(store, request)
+  folder  <- m2_state_dir(store, request)
+  before  <- fs::dir_ls(folder)
+
+  # The drive is lost at the last step, when the index gets its name
+  move <- fs::file_move
+  testthat::with_mocked_bindings(
+    third <- st_record_outcome(
+      request$path, "failed", request, alias = store$alias,
+      failure = list(class = "external", message = "Again")
+    ),
+    file_move = function(path, new_path) {
+      if (grepl("current-execution", new_path)) stop("drive lost")
+      move(path, new_path)
+    },
+    .package = "fs"
+  )
+
+  info <- st_execution_info(request$path, alias = store$alias)
+  expect_identical(info$outcome$id, third$id)
+  # No half-written file is left behind
+  expect_setequal(fs::dir_ls(folder), setdiff(before, runs$index))
+})
+
 test_that("historical data recovery never repairs or certifies damaged proof", {
   store <- m2_state_store()
   request <- m2_state_request(store)
